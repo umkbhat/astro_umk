@@ -1,5 +1,7 @@
+import type { Locale } from "@/lib/i18n/locale";
+import { phrase } from "@/lib/i18n/phrases";
+import { grahaName, rashiName } from "@/lib/i18n/terms";
 import type { Chart } from "@/lib/jyotish/chart";
-import { RASHIS } from "@/lib/jyotish/constants";
 
 const HOUSE_ANCHORS: { x: number; y: number }[] = [
   { x: 160, y: 78 },
@@ -16,12 +18,12 @@ const HOUSE_ANCHORS: { x: number; y: number }[] = [
   { x: 242, y: 42 },
 ];
 
-export function KundliChart({ chart }: { chart: Chart }) {
+export function KundliChart({ chart, locale = "en" }: { chart: Chart; locale?: Locale }) {
   return (
     <svg
       viewBox="0 0 320 320"
       role="img"
-      aria-label={`North Indian kundli with Lagna ${chart.lagnaName}`}
+      aria-label={phrase(locale, "chartAria", { lagna: rashiName(locale, chart.lagnaSign) })}
       className="h-auto w-full max-w-sm"
     >
       <rect x="8" y="8" width="304" height="304" fill="#1a1424" stroke="#d4b483" strokeWidth="2" />
@@ -38,7 +40,7 @@ export function KundliChart({ chart }: { chart: Chart }) {
         const occupants = house.occupants
           .map((graha) => chart.planets.find((planet) => planet.graha === graha))
           .filter(Boolean)
-          .map((planet) => `${planet!.graha.slice(0, 2)}${planet!.retrograde ? "ᴿ" : ""}`);
+          .map((planet) => `${grahaName(locale, planet!.graha).slice(0, 2)}${planet!.retrograde ? "ᴿ" : ""}`);
         return (
           <g key={house.house}>
             <text
@@ -49,7 +51,7 @@ export function KundliChart({ chart }: { chart: Chart }) {
               fill="#d4b483"
               fontFamily="Georgia, serif"
             >
-              {RASHIS[house.sign].short}
+              {rashiName(locale, house.sign).slice(0, 3)}
             </text>
             <text
               x={anchor.x}

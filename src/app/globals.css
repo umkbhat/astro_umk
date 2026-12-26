@@ -156,6 +156,33 @@ body {
   border-color: rgba(212, 180, 131, 0.45);
 }
 
+body {
+  font-family: var(--font-sans), var(--font-noto), var(--font-deva), var(--font-bengali), var(--font-telugu), var(--font-tamil), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-oriya), var(--font-gurmukhi), var(--font-urdu), var(--font-arabic), var(--font-sc), var(--font-jp), sans-serif;
+}
+
+html[lang="ur"] body,
+html[lang="ur"] .font-heading {
+  line-height: 2.25;
+}
+
+html[lang="ur"] h2 {
+  margin-bottom: 0.45rem;
+  line-height: 2.2;
+}
+
+html[lang="ur"] .leading-6,
+html[lang="ur"] .leading-7 {
+  line-height: 2.45;
+}
+
+html[lang="ar"] body {
+  line-height: 1.7;
+}
+
+html:not([lang="en"]) .font-heading {
+  font-family: var(--font-deva), var(--font-bengali), var(--font-telugu), var(--font-tamil), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-oriya), var(--font-gurmukhi), var(--font-urdu), var(--font-arabic), var(--font-sc), var(--font-jp), var(--font-noto), sans-serif;
+}
+
 .naksha-shell label,
 .naksha-shell [data-slot="label"] {
   color: #f7f1e8;

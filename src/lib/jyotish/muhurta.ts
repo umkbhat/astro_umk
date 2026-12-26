@@ -1,3 +1,7 @@
+import { LOCALE_META, type Locale } from "../i18n/locale";
+import { eventTitle, phrase } from "../i18n/phrases";
+import { pakshaLabel, taraLabel, tithiLabel, varaLabel, yogaLabel } from "../i18n/panchang";
+import { nakshatraName, rashiName } from "../i18n/terms";
 import type { Chart } from "./chart";
 import { dayPanchanga, nakshatraIndex, panchangaAt, type PanchangaMoment, type PanchangaPlace } from "./panchanga";
 import { ymdInZone, zonedLocalToUtc } from "./time";
@@ -203,14 +207,10 @@ export function chandraHouse(janmaMoonSign: number, transitMoonSign: number): nu
   return ((transitMoonSign - janmaMoonSign + 12) % 12) + 1;
 }
 
-function chandraNote(house: number): string {
-  if (GOOD_CHANDRA.has(house)) {
-    return `Chandra bala is supportive: the Moon is in house ${house} from the janma rashi.`;
-  }
-  if (WEAK_CHANDRA.has(house)) {
-    return `Chandra bala is weak: the Moon is in house ${house} from the janma rashi.`;
-  }
-  return `Chandra bala is ordinary: the Moon is in house ${house} from the janma rashi.`;
+function chandraNote(house: number, locale: Locale): string {
+  if (GOOD_CHANDRA.has(house)) return phrase(locale, "noteChandraGood", { house });
+  if (WEAK_CHANDRA.has(house)) return phrase(locale, "noteChandraWeak", { house });
+  return phrase(locale, "noteChandraPlain", { house });
 }
 
 function isRikta(tithiIndex: number): boolean {
@@ -222,7 +222,7 @@ function isUttarayana(sunSign: number): boolean {
   return sunSign >= 9 || sunSign <= 2;
 }
 
-export function reviewDay(chart: Chart, date: string, place: PanchangaPlace): DayReview {
+export function reviewDay(chart: Chart, date: string, place: PanchangaPlace, locale: Locale = "en"): DayReview {
   const day = dayPanchanga(date, place);
   const panchanga = day.atSunrise;
   if (!panchanga) {
@@ -233,22 +233,23 @@ export function reviewDay(chart: Chart, date: string, place: PanchangaPlace): Da
       panchanga: null,
       tara: null,
       chandraHouse: null,
-      chandraNote: "Sunrise could not be found for this place and date.",
+      chandraNote: phrase(locale, "noteSunriseMissing"),
       notes: [],
     };
   }
   const tara = taraFrom(chart.moonNakshatra, panchanga.nakshatra);
   const house = chandraHouse(chart.moonSign, panchanga.moonSign);
   const notes = [
-    `Janma nakshatra ${chart.moonNakshatra}, janma rashi ${chart.moonSignName}.`,
-    `Tara is ${tara.name}, counted from the birth star. ${tara.favourable ? "This tara is generally usable." : "This tara is usually set aside for a new beginning."}`,
-    chandraNote(house),
+    phrase(locale, "noteJanma", {
+      nakshatra: nakshatraName(locale, chart.moonNakshatra),
+      rashi: rashiName(locale, chart.moonSign),
+    }),
+    phrase(locale, tara.favourable ? "noteTaraOk" : "noteTaraHard", { tara: taraLabel(locale, tara.name) }),
+    chandraNote(house, locale),
   ];
-  if (panchanga.karana === "Vishti") notes.push("Vishti karana, also called Bhadra, is running at sunrise.");
-  if (HARD_YOGAS.has(panchanga.yoga)) notes.push(`${panchanga.yoga} yoga is avoided for most new beginnings.`);
-  if (chart.input.timeUnknown) {
-    notes.push("Birth time was unknown, so the janma nakshatra may shift if the real time differs.");
-  }
+  if (panchanga.karana === "Vishti") notes.push(phrase(locale, "noteVishti"));
+  if (HARD_YOGAS.has(panchanga.yoga)) notes.push(phrase(locale, "noteHardYoga", { yoga: yogaLabel(locale, panchanga.yoga) }));
+  if (chart.input.timeUnknown) notes.push(phrase(locale, "noteBirthUnknown"));
   return {
     date,
     sunrise: day.sunrise,
@@ -256,7 +257,7 @@ export function reviewDay(chart: Chart, date: string, place: PanchangaPlace): Da
     panchanga,
     tara,
     chandraHouse: house,
-    chandraNote: chandraNote(house),
+    chandraNote: chandraNote(house, locale),
     notes,
   };
 }
@@ -265,6 +266,7 @@ function scoreWindow(
   chart: Chart,
   event: MuhurtaEvent,
   moment: PanchangaMoment,
+  locale: Locale,
 ): { score: number; reasons: string[]; cautions: string[]; blocked: boolean } {
   const reasons: string[] = [];
   const cautions: string[] = [];
@@ -273,70 +275,85 @@ function scoreWindow(
 
   if (moment.karana === "Vishti") {
     blocked = true;
-    cautions.push("Vishti karana is running.");
+    cautions.push(phrase(locale, "blockVishti"));
   }
   if (HARD_YOGAS.has(moment.yoga)) {
     blocked = true;
-    cautions.push(`${moment.yoga} yoga is running.`);
+    cautions.push(phrase(locale, "blockYoga", { yoga: yogaLabel(locale, moment.yoga) }));
   }
   if (moment.tithi === "Amavasya") {
     blocked = true;
-    cautions.push("Amavasya is running.");
+    cautions.push(phrase(locale, "blockAmavasya"));
   }
   if (event.avoidRikta && isRikta(moment.tithiIndex)) {
     blocked = true;
-    cautions.push(`${moment.paksha} ${moment.tithi} is a rikta tithi.`);
+    cautions.push(phrase(locale, "blockRikta", { paksha: pakshaLabel(locale, moment.paksha), tithi: tithiLabel(locale, moment.tithi) }));
   }
 
   if (event.nakshatras.includes(moment.nakshatra)) {
     score += 3;
-    reasons.push(`${moment.nakshatra} is a preferred nakshatra for ${event.title.toLowerCase()}.`);
+    reasons.push(
+      phrase(locale, "reasonNak", {
+        nakshatra: nakshatraName(locale, moment.nakshatra),
+        event: eventTitle(locale, event.id),
+      }),
+    );
   } else {
-    cautions.push(`${moment.nakshatra} is outside the preferred nakshatra list for this event.`);
+    cautions.push(phrase(locale, "cautionNak", { nakshatra: nakshatraName(locale, moment.nakshatra) }));
   }
 
   const tara = taraFrom(chart.moonNakshatra, moment.nakshatra);
   if (tara.favourable) {
     score += 2;
-    reasons.push(`Tara ${tara.name} from janma nakshatra ${chart.moonNakshatra} is supportive.`);
+    reasons.push(
+      phrase(locale, "reasonTara", {
+        tara: taraLabel(locale, tara.name),
+        nakshatra: nakshatraName(locale, chart.moonNakshatra),
+      }),
+    );
   } else {
     score -= 3;
-    cautions.push(`Tara ${tara.name} from the birth star is usually avoided.`);
+    cautions.push(phrase(locale, "cautionTara", { tara: taraLabel(locale, tara.name) }));
   }
 
   const house = chandraHouse(chart.moonSign, moment.moonSign);
   if (GOOD_CHANDRA.has(house)) {
     score += 2;
-    reasons.push(`Moon is in house ${house} from janma rashi ${chart.moonSignName}.`);
+    reasons.push(
+      phrase(locale, "reasonMoon", {
+        house,
+        rashi: rashiName(locale, chart.moonSign),
+      }),
+    );
   } else if (WEAK_CHANDRA.has(house)) {
     score -= 2;
-    cautions.push(`Moon is in house ${house} from the janma rashi.`);
+    cautions.push(phrase(locale, "cautionMoon", { house }));
   }
 
   if (event.preferVara.includes(moment.varaIndex)) {
     score += 1;
-    reasons.push(`${moment.vara} is a preferred weekday for this event.`);
+    reasons.push(phrase(locale, "reasonVara", { vara: varaLabel(locale, moment.vara) }));
   }
   if (event.avoidVara.includes(moment.varaIndex)) {
     score -= 2;
-    cautions.push(`${moment.vara} is usually avoided for this event.`);
+    cautions.push(phrase(locale, "cautionVara", { vara: varaLabel(locale, moment.vara) }));
   }
   if (HARSH_YOGAS.has(moment.yoga)) {
     score -= 2;
-    cautions.push(`${moment.yoga} yoga is harsh.`);
+    cautions.push(phrase(locale, "cautionYoga", { yoga: yogaLabel(locale, moment.yoga) }));
   }
   if (event.preferUttarayana) {
     if (isUttarayana(moment.sunSign)) {
       score += 1;
-      reasons.push("The Sun is in the uttarayana signs, from Makara through Mithuna.");
+      reasons.push(phrase(locale, "reasonUttarayana"));
     } else {
       score -= 1;
-      cautions.push("The Sun is in dakshinayana. Uttarayana is preferred for this event.");
+      cautions.push(phrase(locale, "cautionDakshinayana"));
     }
   }
   if (event.id === "marriage" && [1, 4, 7, 10].includes(moment.lagnaSign)) {
     score += 1;
-    reasons.push(`${moment.lagnaName} lagna is a fixed sign, often chosen for marriage.`);
+    reasons.push(phrase(locale, "reasonFixed", { lagna: rashiName(locale, moment.lagnaSign) }));
   }
 
   return { score, reasons, cautions, blocked };
@@ -354,6 +371,7 @@ export function findMuhurtas(
   place: PanchangaPlace,
   fromDate: string,
   days = 30,
+  locale: Locale = "en",
 ): MuhurtaWindow[] {
   const event = MUHURTA_EVENTS.find((item) => item.id === eventId) ?? MUHURTA_EVENTS[0];
   const windows: MuhurtaWindow[] = [];
@@ -370,10 +388,10 @@ export function findMuhurtas(
       const mid = new Date(start.getTime() + slice / 2);
       const samples = [start, mid, new Date(end.getTime() - 60_000)].map((at) => panchangaAt(at, place));
       const moment = samples[1];
-      const scored = scoreWindow(chart, event, moment);
+      const scored = scoreWindow(chart, event, moment, locale);
       if (scored.blocked || scored.score < 4) continue;
       const unstable = samples.some((sample) => {
-        const sampleScore = scoreWindow(chart, event, sample);
+        const sampleScore = scoreWindow(chart, event, sample, locale);
         const sampleTara = taraFrom(chart.moonNakshatra, sample.nakshatra);
         const sampleHouse = chandraHouse(chart.moonSign, sample.moonSign);
         return (
@@ -426,18 +444,18 @@ export function placeFromChart(chart: Chart): PanchangaPlace {
   };
 }
 
-export function localClock(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-IN", {
+export function localClock(date: Date, timeZone: string, locale: Locale = "en"): string {
+  return new Intl.DateTimeFormat(LOCALE_META[locale].bcp47, {
     timeZone,
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
 }
 
-export function zonedDateLabel(date: string, timeZone: string): string {
+export function zonedDateLabel(date: string, timeZone: string, locale: Locale = "en"): string {
   const [year, month, day] = date.split("-").map(Number);
   const noon = zonedLocalToUtc(year, month, day, 12, 0, timeZone);
-  return new Intl.DateTimeFormat("en-IN", {
+  return new Intl.DateTimeFormat(LOCALE_META[locale].bcp47, {
     timeZone,
     weekday: "short",
     day: "2-digit",

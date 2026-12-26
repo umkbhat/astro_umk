@@ -1,16 +1,47 @@
+import type { Locale } from "../i18n/locale";
+import { phrase } from "../i18n/phrases";
+import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "../i18n/panchang";
+import { grahaName, nakshatraName, rashiName } from "../i18n/terms";
 import type { Chart } from "./chart";
 
-export function flowAnswer(chart: Chart): string {
+export function flowAnswer(chart: Chart, locale: Locale = "en"): string {
   const moon = chart.planets.find((planet) => planet.graha === "Moon")!;
+  const time = chart.input.timeUnknown ? phrase(locale, "flow2u") : chart.input.time;
+  const antar = chart.currentDasha.antar
+    ? phrase(locale, "flow8a", { lord: grahaName(locale, chart.currentDasha.antar.lord) })
+    : "";
   return [
-    "This reading is calculated, step by step, from the birth details.",
-    `1. Birth: ${chart.input.date}, ${chart.input.timeUnknown ? "time unknown, noon used" : chart.input.time}, ${chart.input.placeName} (${chart.input.timeZone}).`,
-    `2. That local time is ${chart.utcIso.replace(".000Z", " UTC")}.`,
-    `3. Planet positions are taken for that UTC moment, then Lahiri ayanamsa ${chart.ayanamsa.toFixed(4)}° is subtracted.`,
-    `4. Moon: ${moon.signName} ${moon.degree}, ${chart.moonNakshatra} pada ${chart.moonPada}. Chandra rashi is ${chart.moonSignName}.`,
-    `5. Lagna: ${chart.lagnaName} ${chart.lagnaDegree}. Houses are whole-sign from this Lagna.`,
-    `6. Panchang: ${chart.panchang.vara}, ${chart.panchang.paksha} ${chart.panchang.tithi}, ${chart.panchang.yoga}, ${chart.panchang.karana}.`,
-    `7. Current dasha: ${chart.currentDasha.maha.lord} mahadasha${chart.currentDasha.antar ? `, ${chart.currentDasha.antar.lord} antardasha` : ""}.`,
-    "8. Good points, cautions, remedies, and later chat answers all come from this same kundli.",
+    phrase(locale, "flow1"),
+    phrase(locale, "flow2", {
+      date: chart.input.date,
+      time,
+      place: chart.input.placeName,
+      zone: chart.input.timeZone,
+    }),
+    phrase(locale, "flow3", { utc: chart.utcIso.replace(".000Z", " UTC") }),
+    phrase(locale, "flow4", { ayanamsa: chart.ayanamsa.toFixed(4) }),
+    phrase(locale, "flow5", {
+      sign: rashiName(locale, moon.sign),
+      degree: moon.degree,
+      nakshatra: nakshatraName(locale, chart.moonNakshatra),
+      pada: chart.moonPada,
+      rashi: rashiName(locale, chart.moonSign),
+    }),
+    phrase(locale, "flow6", {
+      lagna: rashiName(locale, chart.lagnaSign),
+      degree: chart.lagnaDegree,
+    }),
+    phrase(locale, "flow7", {
+      vara: varaLabel(locale, chart.panchang.vara),
+      paksha: pakshaLabel(locale, chart.panchang.paksha),
+      tithi: tithiLabel(locale, chart.panchang.tithi),
+      yoga: yogaLabel(locale, chart.panchang.yoga),
+      karana: karanaLabel(locale, chart.panchang.karana),
+    }),
+    phrase(locale, "flow8", {
+      lord: grahaName(locale, chart.currentDasha.maha.lord),
+      antar,
+    }),
+    phrase(locale, "flow9"),
   ].join("\n");
 }

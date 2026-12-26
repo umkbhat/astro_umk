@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useLocale } from "@/components/locale-provider";
+import { cityLabel } from "@/lib/i18n/phrases";
 import type { BirthInput } from "@/lib/jyotish/chart";
 import { INDIAN_PLACES, searchLocalPlaces, type Place } from "@/lib/places";
 
@@ -11,11 +13,13 @@ const QUICK_CITIES = ["New Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Chennai"
 
 type Props = {
   initial?: BirthInput | null;
+  suggestedName?: string;
   onSubmit: (input: BirthInput) => void;
 };
 
-export function BirthForm({ initial, onSubmit }: Props) {
-  const [name, setName] = useState(initial?.name ?? "");
+export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
+  const { locale, tx } = useLocale();
+  const [name, setName] = useState(initial?.name ?? suggestedName ?? "");
   const [date, setDate] = useState(initial?.date ?? "");
   const [time, setTime] = useState(initial?.time ?? "");
   const [timeUnknown, setTimeUnknown] = useState(initial?.timeUnknown ?? false);
@@ -52,14 +56,14 @@ export function BirthForm({ initial, onSubmit }: Props) {
         const data = (await response.json()) as { places: Place[] };
         setResults(data.places.length ? data.places : local);
       } catch {
-        setSearchError("Online place search is unavailable. Pick a listed city, or try again.");
+        setSearchError(tx("placeSearchDown"));
         setResults(local);
       } finally {
         setSearching(false);
       }
     }, 350);
     return () => window.clearTimeout(handle);
-  }, [needle, place]);
+  }, [needle, place, tx]);
 
   function choose(next: Place) {
     setPlace(next);
@@ -72,15 +76,15 @@ export function BirthForm({ initial, onSubmit }: Props) {
     event.preventDefault();
     setFormError("");
     if (!date) {
-      setFormError("Enter the date of birth.");
+      setFormError(tx("needDate"));
       return;
     }
     if (!timeUnknown && !time) {
-      setFormError("Enter the exact birth time, or mark the time as unknown.");
+      setFormError(tx("needTime"));
       return;
     }
     if (!place) {
-      setFormError("Choose the birth place from the list so latitude, longitude, and timezone are exact.");
+      setFormError(tx("needPlace"));
       return;
     }
     onSubmit({
@@ -98,19 +102,19 @@ export function BirthForm({ initial, onSubmit }: Props) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="name">Name</Label>
+        <Label htmlFor="name">{tx("name")}</Label>
         <Input
           id="name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Name for this kundli"
+          placeholder={tx("kundliNamePlaceholder")}
           className="naksha-input h-12"
           autoComplete="name"
         />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor="date">Date of birth</Label>
+          <Label htmlFor="date">{tx("dateOfBirth")}</Label>
           <Input
             id="date"
             type="date"
@@ -121,7 +125,7 @@ export function BirthForm({ initial, onSubmit }: Props) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="time">Exact time</Label>
+          <Label htmlFor="time">{tx("exactTime")}</Label>
           <Input
             id="time"
             type="time"
@@ -139,10 +143,10 @@ export function BirthForm({ initial, onSubmit }: Props) {
           checked={timeUnknown}
           onChange={(event) => setTimeUnknown(event.target.checked)}
         />
-        Birth time unknown. The chart will use noon and mark Lagna as provisional.
+        {tx("timeUnknown")}
       </label>
       <div className="space-y-1.5">
-        <Label htmlFor="place">Birth place</Label>
+        <Label htmlFor="place">{tx("birthPlace")}</Label>
         <Input
           id="place"
           value={query}
@@ -151,7 +155,7 @@ export function BirthForm({ initial, onSubmit }: Props) {
             setPlace(null);
             setResults([]);
           }}
-          placeholder="City or town, for example Mysuru"
+          placeholder={tx("placePlaceholder")}
           className="naksha-input h-12"
           autoComplete="off"
         />
@@ -171,7 +175,7 @@ export function BirthForm({ initial, onSubmit }: Props) {
                     : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
                 }`}
               >
-                {city}
+                {cityLabel(locale, city)}
               </button>
             );
           })}
@@ -181,7 +185,7 @@ export function BirthForm({ initial, onSubmit }: Props) {
             {place.latitude.toFixed(4)}°, {place.longitude.toFixed(4)}° · {place.timeZone}
           </p>
         ) : null}
-        {searching ? <p className="text-xs text-[#d9cbb8]">Looking up places…</p> : null}
+        {searching ? <p className="text-xs text-[#d9cbb8]">{tx("lookingUp")}</p> : null}
         {searchError ? <p className="text-xs text-[#f0b4a8]">{searchError}</p> : null}
         {shownResults.length > 0 ? (
           <ul className="overflow-hidden rounded-xl border border-[#d4b483]/30 bg-[#1a1424]">
@@ -204,11 +208,10 @@ export function BirthForm({ initial, onSubmit }: Props) {
       </div>
       {formError ? <p className="text-sm text-[#f0b4a8]">{formError}</p> : null}
       <Button type="submit" className="h-12 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]">
-        Cast my kundli
+        {tx("castKundli")}
       </Button>
       <p className="text-xs leading-5 text-[#cbbba8]">
-        Place search sends the town name to OpenStreetMap so coordinates and timezone can be resolved.
-        Birth details stay on this device.
+        {tx("placePrivacy")}
       </p>
     </form>
   );

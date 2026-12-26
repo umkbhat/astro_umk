@@ -1,3 +1,4 @@
+import { LOCALE_META, type Locale } from "../i18n/locale";
 import {
   DASHA_LORDS,
   DASHA_YEARS,
@@ -65,8 +66,8 @@ export function buildDashas(birth: Date, moonLongitude: number): DashaPeriod[] {
   return periods;
 }
 
-export function formatPeriodDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-IN", {
+export function formatPeriodDate(date: Date, locale: Locale = "en"): string {
+  return new Intl.DateTimeFormat(LOCALE_META[locale].bcp47, {
     day: "2-digit",
     month: "short",
     year: "numeric",

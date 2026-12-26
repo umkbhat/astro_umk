@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLocale } from "@/components/locale-provider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Chart } from "@/lib/jyotish/chart";
@@ -18,11 +19,15 @@ import {
   type MuhurtaWindow,
 } from "@/lib/jyotish/muhurta";
 import type { PanchangaPlace } from "@/lib/jyotish/panchanga";
+import { cityLabel, eventLead, eventTitle, phrase } from "@/lib/i18n/phrases";
+import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "@/lib/i18n/panchang";
+import { nakshatraName, rashiName } from "@/lib/i18n/terms";
 import { INDIAN_PLACES } from "@/lib/places";
 
 const QUICK_CITIES = ["New Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Mysuru", "Pune"];
 
 export function MuhurtaPanel({ chart }: { chart: Chart }) {
+  const { locale, tx } = useLocale();
   const birthPlace = placeFromChart(chart);
   const [eventId, setEventId] = useState<MuhurtaEventId>("marriage");
   const [date, setDate] = useState(() => todayInZone(chart.input.timeZone));
@@ -40,13 +45,13 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       setBusy(true);
       setReview(null);
       setWindows([]);
-      setReview(reviewDay(chart, date, place));
+      setReview(reviewDay(chart, date, place, locale));
       const found: MuhurtaWindow[] = [];
       let offset = 0;
       const scan = () => {
         if (cancelled) return;
         const batchStart = shiftDate(date, offset);
-        found.push(...findMuhurtas(chart, eventId, place, batchStart, Math.min(5, 45 - offset)));
+        found.push(...findMuhurtas(chart, eventId, place, batchStart, Math.min(5, 45 - offset), locale));
         offset += 5;
         setWindows([...found].sort((a, b) => a.start.getTime() - b.start.getTime()).slice(0, 8));
         if (offset < 45) {
@@ -61,7 +66,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [chart, date, place, eventId]);
+  }, [chart, date, place, eventId, locale]);
 
   function chooseCity(name: string) {
     if (name === chart.input.placeName) {
@@ -82,16 +87,20 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
   return (
     <section className="space-y-4">
       <div>
-        <p className="text-[11px] tracking-[0.18em] text-[#d4b483] uppercase">Panchanga and muhurta</p>
-        <h2 className="mt-1 font-heading text-3xl">Choose a time</h2>
+        <p className="text-[11px] tracking-[0.18em] text-[#d4b483] uppercase">{tx("muhurtaEyebrow")}</p>
+        <h2 className="mt-1 font-heading text-3xl">{tx("chooseTime")}</h2>
         <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">
-          The day is read for {chart.input.name}: janma rashi {chart.moonSignName}, nakshatra{" "}
-          {chart.moonNakshatra}, pada {chart.moonPada}. Sunrise, tithi, and lagna use the event place.
+          {tx("muhurtaLead", {
+            name: chart.input.name,
+            rashi: rashiName(locale, chart.moonSign),
+            nakshatra: nakshatraName(locale, chart.moonNakshatra),
+            pada: chart.moonPada,
+          })}
         </p>
       </div>
 
       <div className="naksha-card rounded-3xl p-4">
-        <Label htmlFor="muhurta-date">Review date</Label>
+        <Label htmlFor="muhurta-date">{tx("reviewDate")}</Label>
         <Input
           id="muhurta-date"
           type="date"
@@ -99,7 +108,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
           onChange={(event) => setDate(event.target.value)}
           className="naksha-input mt-1.5 h-12"
         />
-        <p className="mt-3 text-sm text-[#d9cbb8]">Event place: {placeName}</p>
+        <p className="mt-3 text-sm text-[#d9cbb8]">{tx("eventPlace", { place: cityLabel(locale, placeName) })}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button
             type="button"
@@ -110,7 +119,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
                 : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
             }`}
           >
-            Birth place
+            {phrase(locale, "birthPlaceChip")}
           </button>
           {QUICK_CITIES.filter((city) => city !== chart.input.placeName).map((city) => (
             <button
@@ -123,7 +132,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
                   : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
               }`}
             >
-              {city}
+              {cityLabel(locale, city)}
             </button>
           ))}
         </div>
@@ -131,33 +140,33 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
 
       <article className="naksha-card rounded-3xl p-4">
         <p className="text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">
-          {zonedDateLabel(date, place.timeZone)}
+          {zonedDateLabel(date, place.timeZone, locale)}
         </p>
-        <h3 className="mt-1 font-heading text-2xl">Panchanga at sunrise</h3>
+        <h3 className="mt-1 font-heading text-2xl">{tx("panchangaSunrise")}</h3>
         {!review ? (
-          <p className="mt-2 text-sm text-[#d9cbb8]">Reading sunrise and the panchanga…</p>
+          <p className="mt-2 text-sm text-[#d9cbb8]">{tx("readingSunrise")}</p>
         ) : review.panchanga ? (
           <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-            <Fact label="Vara" value={review.panchanga.vara} />
-            <Fact label="Tithi" value={`${review.panchanga.paksha} ${review.panchanga.tithi}`} />
+            <Fact label={tx("vara")} value={varaLabel(locale, review.panchanga.vara)} />
+            <Fact label={tx("tithi")} value={`${pakshaLabel(locale, review.panchanga.paksha)} ${tithiLabel(locale, review.panchanga.tithi)}`} />
             <Fact
-              label="Nakshatra"
-              value={`${review.panchanga.nakshatra} pada ${review.panchanga.pada}`}
+              label={tx("nakshatra")}
+              value={`${nakshatraName(locale, review.panchanga.nakshatra)} ${tx("pada", { n: review.panchanga.pada })}`}
             />
-            <Fact label="Yoga" value={review.panchanga.yoga} />
-            <Fact label="Karana" value={review.panchanga.karana} />
-            <Fact label="Moon" value={review.panchanga.moonSignName} />
+            <Fact label={tx("yoga")} value={yogaLabel(locale, review.panchanga.yoga)} />
+            <Fact label={tx("karana")} value={karanaLabel(locale, review.panchanga.karana)} />
+            <Fact label={tx("moon")} value={rashiName(locale, review.panchanga.moonSign)} />
             <Fact
-              label="Sunrise"
-              value={review.sunrise ? localClock(review.sunrise, place.timeZone) : "—"}
+              label={tx("sunrise")}
+              value={review.sunrise ? localClock(review.sunrise, place.timeZone, locale) : "—"}
             />
             <Fact
-              label="Sunset"
-              value={review.sunset ? localClock(review.sunset, place.timeZone) : "—"}
+              label={tx("sunset")}
+              value={review.sunset ? localClock(review.sunset, place.timeZone, locale) : "—"}
             />
           </dl>
         ) : (
-          <p className="mt-2 text-sm text-[#f0b4a8]">Sunrise could not be calculated for this place.</p>
+          <p className="mt-2 text-sm text-[#f0b4a8]">{tx("sunriseFail")}</p>
         )}
         <div className="mt-3 space-y-2 text-sm leading-6 text-[#d9cbb8]">
           {(review?.notes ?? []).map((note) => (
@@ -167,7 +176,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       </article>
 
       <div>
-        <p className="mb-2 text-sm text-[#d9cbb8]">Event</p>
+        <p className="mb-2 text-sm text-[#d9cbb8]">{tx("event")}</p>
         <div className="flex flex-wrap gap-2">
           {MUHURTA_EVENTS.map((item) => (
             <button
@@ -180,36 +189,35 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
                   : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
               }`}
             >
-              {item.title}
+              {eventTitle(locale, item.id)}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{event.lead}</p>
+        <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{eventLead(locale, event.id)}</p>
       </div>
 
       <div className="space-y-3">
-        <h3 className="font-heading text-2xl">Muhurta in the next 45 days</h3>
-        <p className="text-sm text-[#d9cbb8]">Listed by date. Each day shows its strongest window.</p>
+        <h3 className="font-heading text-2xl">{tx("muhurtaWindowTitle")}</h3>
+        <p className="text-sm text-[#d9cbb8]">{tx("listedByDate")}</p>
         {busy ? (
           <p className="naksha-card rounded-2xl p-4 text-sm leading-6 text-[#d9cbb8]">
-            Checking the next 45 days for {event.title.toLowerCase()}…
+            {tx("checkingDays", { event: eventTitle(locale, event.id) })}
           </p>
         ) : null}
         {!busy && windows.length === 0 ? (
           <p className="naksha-card rounded-2xl p-4 text-sm leading-6 text-[#d9cbb8]">
-            No window in the next 45 days passed the nakshatra, tara, tithi, karana, and yoga checks
-            for {event.title.toLowerCase()}. Try another start date or event place.
+            {tx("noWindow", { event: eventTitle(locale, event.id) })}
           </p>
         ) : (
           windows.map((window) => (
             <article key={`${window.date}-${window.start.toISOString()}`} className="naksha-card rounded-2xl p-4">
-              <p className="text-xs text-[#d4b483]">{zonedDateLabel(window.date, place.timeZone)}</p>
+              <p className="text-xs text-[#d4b483]">{zonedDateLabel(window.date, place.timeZone, locale)}</p>
               <p className="font-heading text-xl">
-                {localClock(window.start, place.timeZone)} – {localClock(window.end, place.timeZone)}
+                {localClock(window.start, place.timeZone, locale)} – {localClock(window.end, place.timeZone, locale)}
               </p>
               <p className="mt-1 text-sm text-[#d9cbb8]">
-                {window.panchanga.vara} · {window.panchanga.paksha} {window.panchanga.tithi} ·{" "}
-                {window.panchanga.nakshatra} · {window.panchanga.lagnaName} lagna
+                {varaLabel(locale, window.panchanga.vara)} · {pakshaLabel(locale, window.panchanga.paksha)} {tithiLabel(locale, window.panchanga.tithi)} ·{" "}
+                {nakshatraName(locale, window.panchanga.nakshatra)} · {rashiName(locale, window.panchanga.lagnaSign)} {tx("lagnaWord")}
               </p>
               <ul className="mt-2 space-y-1 text-sm leading-6">
                 {window.reasons.map((reason) => (
@@ -229,9 +237,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       </div>
 
       <p className="text-xs leading-5 text-[#cbbba8]">
-        These windows use Lahiri panchanga, tara from the janma nakshatra, and Chandra bala from the
-        janma rashi. Regional panchangs and a family priest may apply further rules. This is not a
-        guarantee of the event.
+        {tx("muhurtaDisclaimer")}
       </p>
     </section>
   );

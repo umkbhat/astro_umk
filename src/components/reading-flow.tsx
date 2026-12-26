@@ -1,51 +1,31 @@
+"use client";
+
+import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import type { Chart } from "@/lib/jyotish/chart";
 import { formatPeriodDate } from "@/lib/jyotish/dasha";
 import { formatInZone } from "@/lib/jyotish/time";
+import { phrase, type PhraseKey } from "@/lib/i18n/phrases";
+import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "@/lib/i18n/panchang";
+import { grahaName, nakshatraName, rashiName } from "@/lib/i18n/terms";
 
-const JOURNEY = [
-  {
-    title: "Enter birth details",
-    text: "Name, date of birth, exact time, and birth place. The place supplies latitude, longitude, and timezone.",
-  },
-  {
-    title: "Fix the birth moment",
-    text: "Local clock time is converted to UTC with the timezone of that place, including historical offsets.",
-  },
-  {
-    title: "Read the sky",
-    text: "The Sun, Moon, planets, Rahu, and Ketu are placed on the ecliptic as seen from Earth at that UTC moment.",
-  },
-  {
-    title: "Convert to Indian sidereal",
-    text: "Lahiri ayanamsa is subtracted, so the chart uses nirayana rashi rather than the tropical western zodiac.",
-  },
-  {
-    title: "Find rashi, nakshatra, and Lagna",
-    text: "The Moon gives janma rashi and nakshatra. Birth time and place give the Lagna, which sets the twelve houses.",
-  },
-  {
-    title: "Build dasha and panchang",
-    text: "Vimshottari dasha starts from the Moon nakshatra. Vara, tithi, yoga, and karana describe the birth day.",
-  },
-  {
-    title: "Read good, caution, and upay",
-    text: "Houses, dignity, yogas, the running dasha, and current transits become a practical reading with traditional remedies.",
-  },
-  {
-    title: "Ask in chat",
-    text: "Every chat answer uses this same kundli. Ask about career, marriage, dasha, transits, or remedies.",
-  },
+const JOURNEY: { title: PhraseKey; text: PhraseKey }[] = [
+  { title: "j1t", text: "j1x" },
+  { title: "j2t", text: "j2x" },
+  { title: "j3t", text: "j3x" },
+  { title: "j4t", text: "j4x" },
+  { title: "j5t", text: "j5x" },
+  { title: "j6t", text: "j6x" },
+  { title: "j7t", text: "j7x" },
+  { title: "j8t", text: "j8x" },
 ];
 
 export function JourneyIntro() {
+  const { locale, tx } = useLocale();
   return (
     <details className="naksha-card mb-4 rounded-2xl p-4">
-      <summary className="cursor-pointer font-heading text-xl text-[#f7f1e8]">How a reading is made</summary>
-      <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">
-        Enter birth details below. The app calculates the kundli from that moment, then explains
-        marriage, work, and the other life areas.
-      </p>
+      <summary className="cursor-pointer font-heading text-xl text-[#f7f1e8]">{tx("howMade")}</summary>
+      <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{tx("howMadeLead")}</p>
       <ol className="mt-3 space-y-3">
         {JOURNEY.map((step, index) => (
           <li key={step.title} className="flex gap-3">
@@ -53,8 +33,8 @@ export function JourneyIntro() {
               {index + 1}
             </span>
             <div>
-              <p className="text-sm font-medium">{step.title}</p>
-              <p className="text-sm leading-5 text-[#d9cbb8]">{step.text}</p>
+              <p className="text-sm font-medium">{phrase(locale, step.title)}</p>
+              <p className="text-sm leading-5 text-[#d9cbb8]">{phrase(locale, step.text)}</p>
             </div>
           </li>
         ))}
@@ -72,60 +52,106 @@ export function ChartFlow({
   onOpenKundli: () => void;
   onAsk: (question: string) => void;
 }) {
+  const { locale, tx } = useLocale();
   const moon = chart.planets.find((planet) => planet.graha === "Moon")!;
   const sun = chart.planets.find((planet) => planet.graha === "Sun")!;
+  const antar = chart.currentDasha.antar
+    ? phrase(locale, "f6a", { lord: grahaName(locale, chart.currentDasha.antar.lord) })
+    : "";
   const steps = [
     {
-      title: "Birth details received",
-      text: `${chart.input.name}, born ${chart.input.date} at ${chart.input.timeUnknown ? "an unknown time, so noon is used" : chart.input.time}, in ${chart.input.placeName}.`,
-      detail: `${chart.input.latitude.toFixed(4)}°, ${chart.input.longitude.toFixed(4)}° · ${chart.input.timeZone}`,
+      title: phrase(locale, "f1t"),
+      text: chart.input.timeUnknown
+        ? phrase(locale, "f1u", {
+            name: chart.input.name,
+            date: chart.input.date,
+            place: chart.input.placeName,
+          })
+        : phrase(locale, "f1", {
+            name: chart.input.name,
+            date: chart.input.date,
+            time: chart.input.time,
+            place: chart.input.placeName,
+          }),
+      detail: phrase(locale, "f1d", {
+        lat: chart.input.latitude.toFixed(4),
+        lon: chart.input.longitude.toFixed(4),
+        zone: chart.input.timeZone,
+      }),
     },
     {
-      title: "Birth moment fixed",
-      text: `Local time in ${chart.input.timeZone} becomes ${chart.utcIso.replace(".000Z", " UTC")}.`,
-      detail: `Shown in the birth timezone as ${formatInZone(new Date(chart.utcIso), chart.input.timeZone)}.`,
+      title: phrase(locale, "f2t"),
+      text: phrase(locale, "f2", {
+        zone: chart.input.timeZone,
+        utc: chart.utcIso.replace(".000Z", " UTC"),
+      }),
+      detail: phrase(locale, "f2d", {
+        local: formatInZone(new Date(chart.utcIso), chart.input.timeZone),
+      }),
     },
     {
-      title: "Sky read at that moment",
-      text: `Each graha is placed by its geocentric longitude at that UTC moment. Those tropical longitudes are the raw sky positions, before the sidereal conversion.`,
-      detail: `Lahiri ayanamsa at birth: ${chart.ayanamsa.toFixed(4)}°.`,
+      title: phrase(locale, "f3t"),
+      text: phrase(locale, "f3"),
+      detail: phrase(locale, "f3d", { ayanamsa: chart.ayanamsa.toFixed(4) }),
     },
     {
-      title: "Sidereal rashi and nakshatra",
-      text: `After subtracting ayanamsa, the Moon is in ${moon.signName} at ${moon.degree}. That is Chandra rashi ${chart.moonSignName}.`,
-      detail: `Janma nakshatra ${chart.moonNakshatra}, pada ${chart.moonPada}, lord ${chart.moonNakshatraLord}. Sun is in ${sun.signName} ${sun.degree}.`,
+      title: phrase(locale, "f4t"),
+      text: phrase(locale, "f4", {
+        sign: rashiName(locale, moon.sign),
+        degree: moon.degree,
+        rashi: rashiName(locale, chart.moonSign),
+      }),
+      detail: phrase(locale, "f4d", {
+        nakshatra: nakshatraName(locale, chart.moonNakshatra),
+        pada: chart.moonPada,
+        lord: grahaName(locale, chart.moonNakshatraLord),
+        sun: rashiName(locale, sun.sign),
+        degree: sun.degree,
+      }),
     },
     {
-      title: "Lagna and houses",
-      text: `Birth time and place put the Lagna in ${chart.lagnaName} at ${chart.lagnaDegree}, nakshatra ${chart.lagnaNakshatra}.`,
-      detail: "Whole-sign houses follow: the Lagna sign is house 1, the next sign is house 2, and so on.",
+      title: phrase(locale, "f5t"),
+      text: phrase(locale, "f5", {
+        lagna: rashiName(locale, chart.lagnaSign),
+        degree: chart.lagnaDegree,
+        nakshatra: nakshatraName(locale, chart.lagnaNakshatra.replace(/ pada \d+$/, "")),
+      }),
+      detail: phrase(locale, "f5d"),
     },
     {
-      title: "Panchang and dasha",
-      text: `${chart.panchang.vara}, ${chart.panchang.paksha} ${chart.panchang.tithi}, yoga ${chart.panchang.yoga}, karana ${chart.panchang.karana}.`,
-      detail: `Vimshottari begins from ${chart.moonNakshatra}. You are now in ${chart.currentDasha.maha.lord} mahadasha until ${formatPeriodDate(chart.currentDasha.maha.end)}${chart.currentDasha.antar ? `, with ${chart.currentDasha.antar.lord} antardasha` : ""}.`,
+      title: phrase(locale, "f6t"),
+      text: phrase(locale, "f6", {
+        vara: varaLabel(locale, chart.panchang.vara),
+        paksha: pakshaLabel(locale, chart.panchang.paksha),
+        tithi: tithiLabel(locale, chart.panchang.tithi),
+        yoga: yogaLabel(locale, chart.panchang.yoga),
+        karana: karanaLabel(locale, chart.panchang.karana),
+      }),
+      detail: phrase(locale, "f6d", {
+        nakshatra: nakshatraName(locale, chart.moonNakshatra),
+        lord: grahaName(locale, chart.currentDasha.maha.lord),
+        date: formatPeriodDate(chart.currentDasha.maha.end, locale),
+        antar,
+      }),
     },
     {
-      title: "Reading, remedies, and chat",
-      text: "The kundli, dasha, and current transits are turned into supportive points, cautions, and traditional upay.",
-      detail: "Chat uses this same chart. It does not fetch a separate horoscope for the rashi alone.",
+      title: phrase(locale, "f7t"),
+      text: phrase(locale, "f7"),
+      detail: phrase(locale, "f7d"),
     },
   ];
 
   return (
     <section className="space-y-4">
       <div>
-        <p className="text-xs tracking-[0.16em] text-[#d4b483] uppercase">This kundli, step by step</p>
-        <h2 className="mt-1 font-heading text-2xl">End-to-end flow</h2>
-        <p className="mt-1 text-sm leading-6 text-[#d9cbb8]">
-          Each step below uses the numbers calculated for {chart.input.name}. Open Kundli for the
-          chart, or ask the same question in chat.
-        </p>
+        <p className="text-xs tracking-[0.16em] text-[#d4b483] uppercase">{tx("flowEyebrow")}</p>
+        <h2 className="mt-1 font-heading text-2xl">{tx("flowTitle")}</h2>
+        <p className="mt-1 text-sm leading-6 text-[#d9cbb8]">{tx("flowLead", { name: chart.input.name })}</p>
       </div>
       <ol className="space-y-3">
         {steps.map((step, index) => (
           <li key={step.title} className="naksha-card rounded-2xl p-3">
-            <p className="text-xs text-[#d4b483]">Step {index + 1}</p>
+            <p className="text-xs text-[#d4b483]">{tx("step", { n: index + 1 })}</p>
             <p className="font-medium">{step.title}</p>
             <p className="mt-1 text-sm leading-6">{step.text}</p>
             <p className="mt-1 text-sm leading-6 text-[#d9cbb8]">{step.detail}</p>
@@ -139,14 +165,14 @@ export function ChartFlow({
           className="h-11 border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
           onClick={onOpenKundli}
         >
-          Open chart
+          {tx("openChart")}
         </Button>
         <Button
           type="button"
           className="h-11 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
-          onClick={() => onAsk("Explain how this kundli was calculated")}
+          onClick={() => onAsk(phrase(locale, "askFlow"))}
         >
-          Ask in chat
+          {tx("askInChat")}
         </Button>
       </div>
     </section>

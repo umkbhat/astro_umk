@@ -1,8 +1,12 @@
+import type { Locale } from "../i18n/locale";
+import { CHAT_SUGGESTION_KEYS, dignityWord, phrase } from "../i18n/phrases";
+import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "../i18n/panchang";
+import { grahaName, nakshatraName, rashiName } from "../i18n/terms";
+import { RASHIS } from "./constants";
 import type { Chart } from "./chart";
 import { flowAnswer } from "./flow";
-import { buildReading, lifeAreas, nakshatraBlurb } from "./interpret";
+import { buildReading, lifeAreas, localizedYogas, nakshatraBlurb } from "./interpret";
 import { formatPeriodDate } from "./dasha";
-import { RASHIS } from "./constants";
 
 export type ChatMessage = {
   id: string;
@@ -10,160 +14,191 @@ export type ChatMessage = {
   text: string;
 };
 
-const SUGGESTIONS = [
-  "Explain how this kundli was calculated",
-  "Give me my full reading",
-  "What is my rashi and nakshatra?",
-  "What is good and difficult in my chart?",
-  "Tell me about career",
-  "What about marriage?",
-  "Tell me about family and children",
-  "Which dasha am I running?",
-  "What remedies suit me?",
-  "How are current transits?",
-  "When is a muhurta for marriage?",
-];
-
-export function chatSuggestions(): string[] {
-  return SUGGESTIONS;
+export function chatSuggestions(locale: Locale = "en"): string[] {
+  return CHAT_SUGGESTION_KEYS.map((key) => phrase(locale, key));
 }
 
 function includesAny(text: string, words: string[]): boolean {
   return words.some((word) => text.includes(word));
 }
 
-export function answerQuestion(chart: Chart, question: string, now = new Date()): string {
-  const reading = buildReading(chart, now);
+const KEYWORDS: Record<string, string[]> = {
+  muhurta: ["muhurta", "muhurtha", "upanayana", "vivaha", "griha pravesh", "namakarana", "मुहूर्त", "विवाह का मुहूर्त", "muhurat"],
+  flow: ["how this", "how was", "calculated", "end to end", "end-to-end", "flow", "steps", "explain how", "कैसे बनी", "समझाएँ"],
+  full: ["full reading", "complete", "overview", "kundli", "horoscope", "birth chart", "janam", "पूरा पाठ", "कुंडली"],
+  rashi: ["rashi", "moon sign", "chandra", "sun sign", "lagna", "ascendant", "rising", "nakshatra", "star", "pada", "राशि", "नक्षत्र", "लग्न"],
+  good: ["good", "bad", "difficult", "strength", "weak", "caution", "problem", "शुभ", "कठिन", "सावधानी"],
+  career: ["career", "job", "work", "profession", "business", "10th", "करियर", "काम", "नौकरी", "carrera", "carrière", "carreira", "beruf", "المهنة", "事业", "仕事", "карьера", "karier"],
+  marriage: ["marriage", "spouse", "partner", "wedding", "manglik", "7th", "relationship", "विवाह", "शादी", "matrimonio", "mariage", "casamento", "ehe", "زواج", "婚姻", "結婚", "брак", "pernikahan"],
+  family: ["family", "home", "mother", "father", "children", "child", "learning", "education", "परिवार", "संतान", "घर"],
+  life: ["life areas", "life reading", "about me", "everything"],
+  wealth: ["wealth", "money", "finance", "income", "property", "धन", "पैसा"],
+  health: ["health", "illness", "disease", "body", "स्वास्थ्य"],
+  dasha: ["dasha", "mahadasha", "antardasha", "period", "timing", "दशा", "महादशा"],
+  remedy: ["remedy", "remedies", "upay", "solution", "mantra", "puja", "gem", "उपाय"],
+  transit: ["transit", "gochar", "sade sati", "sadesati", "today", "current", "saturn", "jupiter", "गोचर", "साढ़ेसाती"],
+  planet: ["planet", "graha", "position", "degree", "ग्रह"],
+  panchang: ["panchang", "tithi", "yoga", "karana", "vara", "पंचांग", "तिथि"],
+  yoga: ["yoga", "yogas", "kaal", "gaja", "योग"],
+};
+
+export function answerQuestion(chart: Chart, question: string, now = new Date(), locale: Locale = "en"): string {
+  const reading = buildReading(chart, now, locale);
   const text = question.trim().toLowerCase();
-  if (!text) return "Ask about rashi, nakshatra, dasha, career, marriage, health, transits, or remedies.";
+  if (!text) return phrase(locale, "chatNeed");
 
-  if (includesAny(text, ["muhurta", "muhurtha", "upanayana", "vivaha", "griha pravesh", "namakarana"])) {
-    return [
-      "Open the Muhurta tab to review the panchanga and to list windows for marriage, upanayana, namakarana, griha pravesh, travel, new work, a vehicle, or study.",
-      "Each window is checked against this janma nakshatra and rashi: tara, Chandra bala, tithi, yoga, karana, and the lagna at the event place.",
-    ].join("\n\n");
+  if (includesAny(text, KEYWORDS.muhurta) || text.includes(phrase(locale, "sug11").toLowerCase())) {
+    return [phrase(locale, "chatMuhurta1"), phrase(locale, "chatMuhurta2")].join("\n\n");
   }
 
-  if (includesAny(text, ["how this", "how was", "calculated", "end to end", "end-to-end", "flow", "steps", "explain how"])) {
-    return flowAnswer(chart);
+  if (includesAny(text, KEYWORDS.flow) || text.includes(phrase(locale, "sug1").toLowerCase())) {
+    return flowAnswer(chart, locale);
   }
 
-  if (includesAny(text, ["full reading", "complete", "overview", "kundli", "horoscope", "birth chart", "janam"])) {
+  if (includesAny(text, KEYWORDS.full) || text.includes(phrase(locale, "sug2").toLowerCase())) {
     return [
       reading.overview,
       "",
-      "Supportive indications",
+      phrase(locale, "chatSupport"),
       ...reading.good.map((line) => `• ${line}`),
       "",
-      "Cautions",
+      phrase(locale, "chatCaution"),
       ...reading.caution.map((line) => `• ${line}`),
       "",
       reading.dasha,
       "",
-      "Remedies",
+      phrase(locale, "chatRemedies"),
       ...reading.remedies.map((line) => `• ${line}`),
     ].join("\n");
   }
 
-  if (includesAny(text, ["rashi", "moon sign", "chandra", "sun sign", "lagna", "ascendant", "rising", "nakshatra", "star", "pada"])) {
+  if (includesAny(text, KEYWORDS.rashi) || text.includes(phrase(locale, "sug3").toLowerCase())) {
     return [
-      `Chandra rashi (Moon sign): ${chart.moonSignName}, lord ${RASHIS[chart.moonSign].lord}. In Indian practice this is the rashi used for most daily and dasha judgements.`,
-      `Janma nakshatra: ${chart.moonNakshatra}, pada ${chart.moonPada}, lord ${chart.moonNakshatraLord}.`,
-      nakshatraBlurb(chart.moonNakshatra),
-      `Surya rashi (Sun sign): ${chart.sunSignName}.`,
-      `Lagna (ascendant): ${chart.lagnaName} at ${chart.lagnaDegree}. Lagna nakshatra is ${chart.lagnaNakshatra}. Lagna changes about every two hours, so exact birth time matters.`,
+      phrase(locale, "chatRashi", {
+        rashi: rashiName(locale, chart.moonSign),
+        lord: grahaName(locale, RASHIS[chart.moonSign].lord),
+      }),
+      phrase(locale, "chatNak", {
+        nakshatra: nakshatraName(locale, chart.moonNakshatra),
+        pada: chart.moonPada,
+        lord: grahaName(locale, chart.moonNakshatraLord),
+      }),
+      nakshatraBlurb(chart.moonNakshatra, locale),
+      phrase(locale, "chatSun", { rashi: rashiName(locale, chart.sunSign) }),
+      phrase(locale, "chatLagna", {
+        lagna: rashiName(locale, chart.lagnaSign),
+        degree: chart.lagnaDegree,
+        nakshatra: nakshatraName(locale, chart.lagnaNakshatra.replace(/ pada \d+$/, "")),
+      }),
     ].join("\n\n");
   }
 
-  if (includesAny(text, ["good", "bad", "difficult", "strength", "weak", "caution", "problem"])) {
+  if (includesAny(text, KEYWORDS.good) || text.includes(phrase(locale, "sug4").toLowerCase())) {
     return [
-      "Supportive indications",
+      phrase(locale, "chatSupport"),
       ...reading.good.map((line) => `• ${line}`),
       "",
-      "Cautions",
+      phrase(locale, "chatCaution"),
       ...reading.caution.map((line) => `• ${line}`),
       "",
-      "These are tendencies from the natal chart and current dasha, not fixed events.",
+      phrase(locale, "chatTendency"),
     ].join("\n");
   }
 
-  if (includesAny(text, ["career", "job", "work", "profession", "business", "10th"])) {
+  if (includesAny(text, KEYWORDS.career) || text.includes(phrase(locale, "sug5").toLowerCase())) {
     return `${reading.career}\n\n${reading.dasha}`;
   }
 
-  if (includesAny(text, ["marriage", "spouse", "partner", "wedding", "manglik", "7th", "relationship"])) {
-    return lifeAreas(chart)
+  if (includesAny(text, KEYWORDS.marriage) || text.includes(phrase(locale, "sug6").toLowerCase())) {
+    return lifeAreas(chart, locale)
       .find((area) => area.id === "marriage")!
       .points.join("\n\n");
   }
 
-  if (includesAny(text, ["family", "home", "mother", "father", "children", "child", "learning", "education"])) {
-    return lifeAreas(chart)
+  if (includesAny(text, KEYWORDS.family) || text.includes(phrase(locale, "sug7").toLowerCase())) {
+    return lifeAreas(chart, locale)
       .filter((area) => area.id === "family" || area.id === "children")
       .map((area) => `${area.title}\n${area.points.join(" ")}`)
       .join("\n\n");
   }
 
-  if (includesAny(text, ["life areas", "life reading", "about me", "everything"])) {
-    return lifeAreas(chart)
+  if (includesAny(text, KEYWORDS.life)) {
+    return lifeAreas(chart, locale)
       .map((area) => `${area.title}\n${area.points.join(" ")}`)
       .join("\n\n");
   }
 
-  if (includesAny(text, ["wealth", "money", "finance", "income", "property"])) {
+  if (includesAny(text, KEYWORDS.wealth)) {
     return reading.wealth;
   }
 
-  if (includesAny(text, ["health", "illness", "disease", "body"])) {
+  if (includesAny(text, KEYWORDS.health)) {
     return reading.health;
   }
 
-  if (includesAny(text, ["dasha", "mahadasha", "antardasha", "period", "timing"])) {
+  if (includesAny(text, KEYWORDS.dasha) || text.includes(phrase(locale, "sug8").toLowerCase())) {
     const upcoming = chart.dashas
       .filter((period) => period.end > now)
       .slice(0, 4)
       .map(
         (period) =>
-          `• ${period.lord}: ${formatPeriodDate(period.start)} to ${formatPeriodDate(period.end)}`,
+          `• ${grahaName(locale, period.lord)}: ${formatPeriodDate(period.start, locale)} – ${formatPeriodDate(period.end, locale)}`,
       );
-    return [reading.dasha, "", "Mahadasha sequence from now", ...upcoming].join("\n");
+    return [reading.dasha, "", phrase(locale, "chatDashaSeq"), ...upcoming].join("\n");
   }
 
-  if (includesAny(text, ["remedy", "remedies", "upay", "solution", "mantra", "puja", "gem"])) {
+  if (includesAny(text, KEYWORDS.remedy) || text.includes(phrase(locale, "sug9").toLowerCase())) {
     return [
       ...reading.remedies.map((line) => `• ${line}`),
       "",
-      "Gemstones are not prescribed here. A stone can aggravate a chart if the graha is not fit to strengthen, so treat gems as a separate consultation.",
+      phrase(locale, "chatGems"),
     ].join("\n");
   }
 
-  if (includesAny(text, ["transit", "gochar", "sade sati", "sadesati", "today", "current", "saturn", "jupiter"])) {
+  if (includesAny(text, KEYWORDS.transit) || text.includes(phrase(locale, "sug10").toLowerCase())) {
     return reading.transit;
   }
 
-  if (includesAny(text, ["planet", "graha", "position", "degree"])) {
+  if (includesAny(text, KEYWORDS.planet)) {
     return chart.planets
-      .map(
-        (item) =>
-          `${item.graha}: ${item.signName} ${item.degree}, house ${item.house}, ${item.nakshatra} pada ${item.pada}${item.retrograde ? ", retrograde" : ""}${item.combust ? ", combust" : ""}, ${item.dignity}, navamsa ${item.navamsa}`,
-      )
+      .map((item) => {
+        const flags = [
+          item.retrograde ? `, ${phrase(locale, "chatRetro")}` : "",
+          item.combust ? `, ${phrase(locale, "chatCombust")}` : "",
+        ].join("");
+        return phrase(locale, "chatPlanet", {
+          graha: grahaName(locale, item.graha),
+          sign: rashiName(locale, item.sign),
+          degree: item.degree,
+          house: item.house,
+          nakshatra: nakshatraName(locale, item.nakshatra),
+          pada: item.pada,
+          flags,
+          dignity: dignityWord(locale, item.dignity),
+          navamsa: rashiName(locale, Math.max(0, RASHIS.findIndex((sign) => sign.en === item.navamsa))),
+        });
+      })
       .join("\n");
   }
 
-  if (includesAny(text, ["panchang", "tithi", "yoga", "karana", "vara"])) {
+  if (includesAny(text, KEYWORDS.panchang)) {
     const p = chart.panchang;
-    return `At birth the panchang was ${p.vara}, ${p.paksha} paksha ${p.tithi}, yoga ${p.yoga}, karana ${p.karana}.${p.sunrise ? ` Sunrise that morning was about ${p.sunrise}.` : ""}`;
+    const line = phrase(locale, "chatPanchang", {
+      vara: varaLabel(locale, p.vara),
+      paksha: pakshaLabel(locale, p.paksha),
+      tithi: tithiLabel(locale, p.tithi),
+      yoga: yogaLabel(locale, p.yoga),
+      karana: karanaLabel(locale, p.karana),
+    });
+    return p.sunrise ? `${line} ${phrase(locale, "chatSunrise", { time: p.sunrise })}` : line;
   }
 
-  if (includesAny(text, ["yoga", "yogas", "kaal", "gaja"])) {
-    return chart.yogas.length
-      ? chart.yogas.map((yoga) => `• ${yoga}`).join("\n")
-      : "No major yoga from the short classical checklist stood out. The chart still has its own house and dasha pattern.";
+  if (includesAny(text, KEYWORDS.yoga)) {
+    const yogas = localizedYogas(chart, locale);
+    return yogas.length
+      ? yogas.map((yoga) => `• ${yoga.text}`).join("\n")
+      : phrase(locale, "chatNoYoga");
   }
 
-  return [
-    "I can answer from this kundli. Try rashi, nakshatra, dasha, career, marriage, wealth, health, transits, planets, or remedies.",
-    "",
-    reading.overview,
-  ].join("\n");
+  return [phrase(locale, "chatFallback"), "", reading.overview].join("\n");
 }
