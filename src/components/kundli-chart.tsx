@@ -24,13 +24,13 @@ export function KundliChart({ chart }: { chart: Chart }) {
       aria-label={`North Indian kundli with Lagna ${chart.lagnaName}`}
       className="h-auto w-full max-w-sm"
     >
-      <rect x="8" y="8" width="304" height="304" fill="#fffaf3" stroke="#8b3a2a" strokeWidth="2" />
-      <line x1="8" y1="8" x2="312" y2="312" stroke="#8b3a2a" strokeWidth="1.4" />
-      <line x1="312" y1="8" x2="8" y2="312" stroke="#8b3a2a" strokeWidth="1.4" />
+      <rect x="8" y="8" width="304" height="304" fill="#1a1424" stroke="#d4b483" strokeWidth="2" />
+      <line x1="8" y1="8" x2="312" y2="312" stroke="#d4b483" strokeWidth="1.4" />
+      <line x1="312" y1="8" x2="8" y2="312" stroke="#d4b483" strokeWidth="1.4" />
       <polygon
         points="160,8 312,160 160,312 8,160"
         fill="none"
-        stroke="#8b3a2a"
+        stroke="#d4b483"
         strokeWidth="1.4"
       />
       {chart.houses.map((house, index) => {
@@ -46,7 +46,7 @@ export function KundliChart({ chart }: { chart: Chart }) {
               y={anchor.y - 10}
               textAnchor="middle"
               fontSize="11"
-              fill="#8b3a2a"
+              fill="#d4b483"
               fontFamily="Georgia, serif"
             >
               {RASHIS[house.sign].short}
@@ -56,7 +56,7 @@ export function KundliChart({ chart }: { chart: Chart }) {
               y={anchor.y + 8}
               textAnchor="middle"
               fontSize="10"
-              fill="#2a2118"
+              fill="#f7f1e8"
               fontFamily="ui-sans-serif, system-ui"
             >
               {occupants.join(" ") || "·"}

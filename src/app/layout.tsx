@@ -28,13 +28,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f6f0e6",
+  themeColor: "#120e18",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${sourceSans.variable} ${fraunces.variable} h-full antialiased`}>
-      <body className="min-h-full bg-[#f6f0e6] font-sans text-[#2a2118]">{children}</body>
+      <body className="naksha-shell min-h-full font-sans text-[#f7f1e8]">{children}</body>
     </html>
   );
 }

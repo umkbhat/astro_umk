@@ -40,21 +40,21 @@ const JOURNEY = [
 
 export function JourneyIntro() {
   return (
-    <details className="mb-4 rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-4">
-      <summary className="cursor-pointer font-heading text-xl">How a reading is made</summary>
-      <p className="mt-2 text-sm leading-6 text-[#5c4a3a]">
+    <details className="naksha-card mb-4 rounded-2xl p-4">
+      <summary className="cursor-pointer font-heading text-xl text-[#f7f1e8]">How a reading is made</summary>
+      <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">
         Enter birth details below. The app calculates the kundli from that moment, then explains
         marriage, work, and the other life areas.
       </p>
       <ol className="mt-3 space-y-3">
         {JOURNEY.map((step, index) => (
           <li key={step.title} className="flex gap-3">
-            <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#8b3a2a] text-xs text-[#fffaf3]">
+            <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-[#d4b483] text-xs text-[#1a1424]">
               {index + 1}
             </span>
             <div>
               <p className="text-sm font-medium">{step.title}</p>
-              <p className="text-sm leading-5 text-[#5c4a3a]">{step.text}</p>
+              <p className="text-sm leading-5 text-[#d9cbb8]">{step.text}</p>
             </div>
           </li>
         ))}
@@ -115,20 +115,20 @@ export function ChartFlow({
   return (
     <section className="space-y-4">
       <div>
-        <p className="text-xs tracking-[0.16em] text-[#8b3a2a] uppercase">This kundli, step by step</p>
+        <p className="text-xs tracking-[0.16em] text-[#d4b483] uppercase">This kundli, step by step</p>
         <h2 className="mt-1 font-heading text-2xl">End-to-end flow</h2>
-        <p className="mt-1 text-sm leading-6 text-[#5c4a3a]">
+        <p className="mt-1 text-sm leading-6 text-[#d9cbb8]">
           Each step below uses the numbers calculated for {chart.input.name}. Open Kundli for the
           chart, or ask the same question in chat.
         </p>
       </div>
       <ol className="space-y-3">
         {steps.map((step, index) => (
-          <li key={step.title} className="rounded-2xl border border-[#e4d3bc] bg-white p-3">
-            <p className="text-xs text-[#8b3a2a]">Step {index + 1}</p>
+          <li key={step.title} className="naksha-card rounded-2xl p-3">
+            <p className="text-xs text-[#d4b483]">Step {index + 1}</p>
             <p className="font-medium">{step.title}</p>
             <p className="mt-1 text-sm leading-6">{step.text}</p>
-            <p className="mt-1 text-sm leading-6 text-[#5c4a3a]">{step.detail}</p>
+            <p className="mt-1 text-sm leading-6 text-[#d9cbb8]">{step.detail}</p>
           </li>
         ))}
       </ol>
@@ -136,14 +136,14 @@ export function ChartFlow({
         <Button
           type="button"
           variant="outline"
-          className="h-11 border-[#e4d3bc] bg-white"
+          className="h-11 border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
           onClick={onOpenKundli}
         >
           Open chart
         </Button>
         <Button
           type="button"
-          className="h-11 bg-[#8b3a2a] text-[#fffaf3] hover:bg-[#732f22]"
+          className="h-11 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
           onClick={() => onAsk("Explain how this kundli was calculated")}
         >
           Ask in chat

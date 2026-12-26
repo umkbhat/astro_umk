@@ -1,6 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Briefcase,
+  Clock3,
+  Heart,
+  Home,
+  MessageCircle,
+  ScrollText,
+  Sparkles,
+  Users,
+  Wallet,
+  Baby,
+  Activity,
+} from "lucide-react";
 import { BirthForm } from "@/components/birth-form";
 import { KundliChart } from "@/components/kundli-chart";
 import { ChartFlow, JourneyIntro } from "@/components/reading-flow";
@@ -115,30 +128,30 @@ export function HoroscopeApp() {
 
   if (!ready || !hydrated) {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-lg items-center justify-center px-4">
-        <p className="text-sm text-[#5c4a3a]">Opening the panchang…</p>
+      <main className="mx-auto flex min-h-dvh w-full max-w-lg items-center justify-center px-4 md:max-w-3xl">
+        <p className="text-sm text-[#d9cbb8]">Opening the panchang…</p>
       </main>
     );
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-[#f6f0e6] text-[#2a2118]">
-      <header className="border-b border-[#e4d3bc] px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))]">
-        <p className="text-xs tracking-[0.18em] text-[#8b3a2a] uppercase">Lahiri · Whole sign</p>
-        <div className="mt-1 flex items-end justify-between gap-3">
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col text-[#f7f1e8] md:max-w-3xl">
+      <header className="px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="font-heading text-3xl leading-none">Naksha</h1>
-            <p className="mt-1 text-sm text-[#5c4a3a]">
+            <p className="text-[11px] tracking-[0.22em] text-[#d4b483] uppercase">Vedic kundli</p>
+            <h1 className="mt-1 font-heading text-4xl leading-none">Naksha</h1>
+            <p className="mt-2 text-sm text-[#d9cbb8]">
               {chart && !editing
                 ? `${chart.input.name} · ${chart.moonSignName} · ${chart.moonNakshatra}`
-                : "Your kundli, in plain language"}
+                : "Marriage, work, and the chart behind them"}
             </p>
           </div>
           {profile && !editing ? (
             <Button
               type="button"
               variant="outline"
-              className="h-9 border-[#e4d3bc] bg-white"
+              className="h-10 border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
               onClick={() => setEditing(true)}
             >
               Edit birth
@@ -151,9 +164,9 @@ export function HoroscopeApp() {
         {editing || !profile ? <JourneyIntro /> : null}
 
         {editing || !profile ? (
-          <section className="rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-4 shadow-sm">
+          <section className="naksha-card rounded-3xl p-4">
             <h2 className="font-heading text-2xl">Birth details</h2>
-            <p className="mt-1 mb-4 text-base leading-6 text-[#5c4a3a]">
+            <p className="mt-1 mb-4 text-base leading-6 text-[#d9cbb8]">
               Use the date, exact time, and place from the birth record. Then you can read marriage,
               work, family, and the rest.
             </p>
@@ -162,7 +175,7 @@ export function HoroscopeApp() {
               <Button
                 type="button"
                 variant="ghost"
-                className="mt-2 w-full"
+                className="mt-2 w-full text-[#f7f1e8] hover:bg-[#2a2136] hover:text-[#f7f1e8]"
                 onClick={() => setEditing(false)}
               >
                 Cancel
@@ -172,7 +185,7 @@ export function HoroscopeApp() {
         ) : null}
 
         {chartError ? (
-          <p className="mt-4 rounded-xl border border-[#e4d3bc] bg-white p-3 text-sm text-[#8b3a2a]">
+          <p className="mt-4 rounded-xl border border-[#d4b483]/30 bg-[#1a1424] p-3 text-sm text-[#f0b4a8]">
             {chartError}
           </p>
         ) : null}
@@ -191,28 +204,31 @@ export function HoroscopeApp() {
         ) : null}
 
         {!profile && !editing ? (
-          <p className="text-sm text-[#5c4a3a]">Enter birth details to begin.</p>
+          <p className="text-sm text-[#d9cbb8]">Enter birth details to begin.</p>
         ) : null}
       </main>
 
       {chart && !editing ? (
-        <nav className="fixed inset-x-0 bottom-0 border-t border-[#e4d3bc] bg-[#fffaf3]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-          <div className="mx-auto grid max-w-lg grid-cols-5">
+        <nav className="fixed inset-x-0 bottom-0 border-t border-[#d4b483]/20 bg-[#120e18]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+          <div className="mx-auto grid max-w-lg grid-cols-5 md:max-w-3xl">
             {(
               [
-                ["life", "Home"],
-                ["chart", "Chart"],
-                ["chat", "Ask"],
-                ["dasha", "Periods"],
-                ["remedies", "Remedies"],
+                ["life", "Home", Home],
+                ["chart", "Chart", ScrollText],
+                ["chat", "Ask", MessageCircle],
+                ["dasha", "Periods", Clock3],
+                ["remedies", "Remedies", Sparkles],
               ] as const
-            ).map(([id, label]) => (
+            ).map(([id, label, Icon]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`h-16 text-sm ${tab === id ? "font-semibold text-[#8b3a2a]" : "text-[#5c4a3a]"}`}
+                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${
+                  tab === id ? "font-semibold text-[#d4b483]" : "text-[#cbbba8]"
+                }`}
               >
+                <Icon className="size-4" />
                 {label}
               </button>
             ))}
@@ -244,6 +260,7 @@ function ChartBody({
 }) {
   const reading = buildReading(chart);
   const transits = currentTransits(chart);
+  const [topic, setTopic] = useState("marriage");
 
   if (tab === "flow") {
     return (
@@ -257,61 +274,111 @@ function ChartBody({
 
   if (tab === "life") {
     const areas = lifeAreas(chart);
+    const selected = areas.find((area) => area.id === topic) ?? areas[0];
+    const icons = {
+      marriage: Heart,
+      career: Briefcase,
+      wealth: Wallet,
+      family: Users,
+      children: Baby,
+      health: Activity,
+      timing: Clock3,
+    } as const;
     return (
-      <section className="space-y-3">
-        <div>
-          <h2 className="font-heading text-2xl">Hello, {chart.input.name}</h2>
-          <p className="mt-1 text-base leading-6 text-[#5c4a3a]">
-            Open a topic to read it. Marriage is open first.
+      <section className="space-y-4">
+        <div className="naksha-card rounded-3xl p-4">
+          <p className="text-[11px] tracking-[0.18em] text-[#d4b483] uppercase">Today’s chart</p>
+          <h2 className="mt-1 font-heading text-3xl">Hello, {chart.input.name}</h2>
+          <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">
+            {chart.currentDasha.maha.lord} mahadasha until{" "}
+            {formatPeriodDate(chart.currentDasha.maha.end)}
+            {chart.currentDasha.antar
+              ? `. ${chart.currentDasha.antar.lord} antardasha until ${formatPeriodDate(chart.currentDasha.antar.end)}`
+              : ""}
+            .
           </p>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
-            <p className="text-[11px] text-[#8b3a2a]">Rashi</p>
-            <p className="font-heading text-lg leading-tight">{chart.moonSignName}</p>
-          </div>
-          <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
-            <p className="text-[11px] text-[#8b3a2a]">Nakshatra</p>
-            <p className="font-heading text-lg leading-tight">{chart.moonNakshatra}</p>
-          </div>
-          <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
-            <p className="text-[11px] text-[#8b3a2a]">Lagna</p>
-            <p className="font-heading text-lg leading-tight">{chart.lagnaName}</p>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <Stat label="Rashi" value={chart.moonSignName} detail="Chandra" />
+            <Stat label="Nakshatra" value={chart.moonNakshatra} detail={`Pada ${chart.moonPada}`} />
+            <Stat label="Lagna" value={chart.lagnaName} detail={chart.lagnaDegree} />
           </div>
         </div>
-        {areas.map((area) => (
-          <details
-            key={area.id}
-            open={area.id === "marriage"}
-            className="rounded-2xl border border-[#e4d3bc] bg-white p-4"
-          >
-            <summary className="cursor-pointer list-none">
-              <span className="block font-heading text-xl">{area.title}</span>
-              <span className="mt-1 block text-sm leading-5 text-[#5c4a3a]">{area.lead}</span>
-            </summary>
-            <p className="mt-2 text-xs tracking-wide text-[#8b3a2a] uppercase">{area.summary}</p>
-            <div className="mt-2 space-y-2 text-base leading-7 text-[#3d3228]">
-              {area.points.map((point, index) => (
-                <p key={`${area.id}-${index}`}>{point}</p>
-              ))}
-            </div>
-            <button
+
+        <div>
+          <p className="mb-2 text-sm text-[#d9cbb8]">Choose a life area</p>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+            {areas.map((area) => {
+              const Icon = icons[area.id as keyof typeof icons] ?? Sparkles;
+              const active = selected.id === area.id;
+              return (
+                <button
+                  key={area.id}
+                  type="button"
+                  onClick={() => setTopic(area.id)}
+                  className={`rounded-2xl p-3 text-left ${
+                    active
+                      ? "bg-[#d4b483] text-[#1a1424]"
+                      : "naksha-card text-[#f7f1e8]"
+                  }`}
+                >
+                  <Icon className="size-4" />
+                  <span className="mt-2 block font-heading text-lg leading-tight">{area.title}</span>
+                  <span className={`mt-1 block text-xs leading-4 ${active ? "text-[#3a2f24]" : "text-[#d9cbb8]"}`}>
+                    {area.summary}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <article className="naksha-card rounded-3xl p-4">
+          <p className="text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">{selected.summary}</p>
+          <h3 className="mt-1 font-heading text-2xl">{selected.title}</h3>
+          <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{selected.lead}</p>
+          <div className="mt-3 space-y-3 text-base leading-7">
+            {selected.points.map((point, index) => (
+              <p key={`${selected.id}-${index}`}>{point}</p>
+            ))}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Button
               type="button"
-              className="mt-3 text-sm font-medium text-[#8b3a2a]"
-              onClick={() => ask(`Tell me about ${area.title.toLowerCase()}`)}
+              className="h-11 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+              onClick={() => ask(`Tell me about ${selected.title.toLowerCase()}`)}
             >
               Ask about this
-            </button>
-          </details>
-        ))}
-        <button
-          type="button"
-          className="w-full rounded-xl border border-[#e4d3bc] bg-[#fffaf3] px-3 py-3 text-sm text-[#5c4a3a]"
-          onClick={() => setTab("flow")}
-        >
-          See how this kundli was calculated
-        </button>
-        <p className="text-xs leading-5 text-[#5c4a3a]">
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]"
+              onClick={() => setTab("remedies")}
+            >
+              See remedies
+            </Button>
+          </div>
+        </article>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            className="naksha-card rounded-2xl px-3 py-3 text-left text-sm"
+            onClick={() => setTab("chart")}
+          >
+            <span className="block text-[#d4b483]">Kundli</span>
+            Open the chart
+          </button>
+          <button
+            type="button"
+            className="naksha-card rounded-2xl px-3 py-3 text-left text-sm"
+            onClick={() => setTab("flow")}
+          >
+            <span className="block text-[#d4b483]">How it was made</span>
+            Step-by-step flow
+          </button>
+        </div>
+        <p className="text-xs leading-5 text-[#cbbba8]">
           These are traditional Jyotish indications for this birth chart. They are not medical, legal,
           or financial advice.
         </p>
@@ -322,12 +389,14 @@ function ChartBody({
   if (tab === "chat") {
     return (
       <section className="flex min-h-[70dvh] flex-col">
-        <p className="text-sm text-[#5c4a3a]">{chartSummaryLine(chart)}</p>
+        <div className="naksha-card rounded-2xl px-3 py-2">
+          <p className="text-sm text-[#d9cbb8]">{chartSummaryLine(chart)}</p>
+        </div>
         <div className="mt-3 flex-1 space-y-3">
           {messages.length === 0 ? (
-            <div className="rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-4 text-sm leading-6">
-              Ask in plain language. Answers are drawn from this kundli: rashi, nakshatra, houses,
-              dasha, and current transits.
+            <div className="naksha-card rounded-2xl p-4 text-sm leading-6 text-[#d9cbb8]">
+              Ask in plain language. Answers come from this kundli: rashi, nakshatra, houses, dasha,
+              and current transits.
             </div>
           ) : null}
           {messages.map((message) => (
@@ -335,8 +404,8 @@ function ChartBody({
               key={message.id}
               className={`whitespace-pre-wrap rounded-2xl px-3 py-2.5 text-sm leading-6 ${
                 message.role === "user"
-                  ? "ml-8 bg-[#8b3a2a] text-[#fffaf3]"
-                  : "mr-4 border border-[#e4d3bc] bg-white"
+                  ? "ml-8 bg-[#d4b483] text-[#1a1424]"
+                  : "naksha-card mr-4"
               }`}
             >
               {message.text}
@@ -349,7 +418,7 @@ function ChartBody({
             <button
               key={suggestion}
               type="button"
-              className="shrink-0 rounded-full border border-[#e4d3bc] bg-white px-3 py-2 text-sm"
+              className="shrink-0 rounded-full border border-[#d4b483]/35 bg-[#1a1424] px-3 py-2 text-sm"
               onClick={() => ask(suggestion)}
             >
               {suggestion}
@@ -373,10 +442,10 @@ function ChartBody({
               }
             }}
             placeholder="Ask about career, marriage, dasha…"
-            className="min-h-12 bg-white"
+            className="naksha-input min-h-12"
             rows={2}
           />
-          <Button type="submit" className="h-12 bg-[#8b3a2a] px-4 text-[#fffaf3] hover:bg-[#732f22]">
+          <Button type="submit" className="h-12 bg-[#d4b483] px-4 text-[#1a1424] hover:bg-[#e4c89a]">
             Ask
           </Button>
         </form>
@@ -388,7 +457,7 @@ function ChartBody({
     return (
       <section className="space-y-3">
         <h2 className="font-heading text-2xl">Vimshottari dasha</h2>
-        <p className="text-sm leading-6 text-[#5c4a3a]">{reading.dasha}</p>
+        <p className="text-sm leading-6 text-[#d9cbb8]">{reading.dasha}</p>
         <ul className="space-y-2">
           {chart.dashas
             .filter((period) => period.end > new Date(chart.utcIso))
@@ -398,17 +467,17 @@ function ChartBody({
               return (
                 <li
                   key={`${period.lord}-${period.start.toISOString()}`}
-                  className={`rounded-xl border px-3 py-3 ${active ? "border-[#8b3a2a] bg-[#fffaf3]" : "border-[#e4d3bc] bg-white"}`}
+                  className={`rounded-2xl px-3 py-3 ${active ? "border border-[#d4b483] bg-[#2a2136]" : "naksha-card"}`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-medium">{period.lord} mahadasha</p>
-                    {active ? <Badge className="bg-[#8b3a2a] text-[#fffaf3]">Current</Badge> : null}
+                    {active ? <Badge className="bg-[#d4b483] text-[#1a1424]">Current</Badge> : null}
                   </div>
-                  <p className="text-sm text-[#5c4a3a]">
+                  <p className="text-sm text-[#d9cbb8]">
                     {formatPeriodDate(period.start)} – {formatPeriodDate(period.end)}
                   </p>
                   {active ? (
-                    <ul className="mt-2 space-y-1 text-xs text-[#5c4a3a]">
+                    <ul className="mt-2 space-y-1 text-xs text-[#d9cbb8]">
                       {period.antardashas.map((antar) => (
                         <li key={`${antar.lord}-${antar.start.toISOString()}`}>
                           {antar.lord}: {formatPeriodDate(antar.start)} – {formatPeriodDate(antar.end)}
@@ -431,7 +500,7 @@ function ChartBody({
         <ReadingList title="Supportive" items={reading.good} />
         <ReadingList title="Cautions" items={reading.caution} />
         <ReadingList title="Remedies" items={reading.remedies} />
-        <p className="text-xs leading-5 text-[#5c4a3a]">
+        <p className="text-xs leading-5 text-[#cbbba8]">
           Jyotish guidance is traditional and interpretive. It is not medical, legal, or financial advice.
         </p>
       </section>
@@ -442,7 +511,7 @@ function ChartBody({
     <section className="space-y-4">
       <div>
         <h2 className="font-heading text-2xl">{chart.input.name}</h2>
-        <p className="text-sm text-[#5c4a3a]">
+        <p className="text-sm text-[#d9cbb8]">
           {chart.input.date} · {chart.input.timeUnknown ? "time unknown" : chart.input.time} ·{" "}
           {chart.input.placeName}
         </p>
@@ -452,13 +521,13 @@ function ChartBody({
         <Stat label="Rashi" value={chart.moonSignName} detail="Chandra" />
         <Stat label="Nakshatra" value={chart.moonNakshatra} detail={`Pada ${chart.moonPada}`} />
       </div>
-      <div className="flex justify-center rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-3">
+      <div className="naksha-card flex justify-center rounded-3xl p-3">
         <KundliChart chart={chart} />
       </div>
-      <p className="text-sm leading-6">{reading.overview}</p>
-      <div className="overflow-hidden rounded-2xl border border-[#e4d3bc] bg-white">
+      <p className="text-sm leading-6 text-[#f7f1e8]">{reading.overview}</p>
+      <div className="naksha-card overflow-hidden rounded-2xl">
         <table className="w-full text-left text-xs">
-          <thead className="bg-[#f6efe4] text-[#5c4a3a]">
+          <thead className="bg-[#2a2136] text-[#d4b483]">
             <tr>
               <th className="px-2 py-2 font-medium">Graha</th>
               <th className="px-2 py-2 font-medium">Rashi</th>
@@ -468,28 +537,28 @@ function ChartBody({
           </thead>
           <tbody>
             {chart.planets.map((planet) => (
-              <tr key={planet.graha} className="border-t border-[#f0e4d4]">
+              <tr key={planet.graha} className="border-t border-[#d4b483]/15">
                 <td className="px-2 py-2">
                   {planet.graha}
                   {planet.retrograde ? " ℞" : ""}
                 </td>
                 <td className="px-2 py-2">
                   {planet.signName}
-                  <span className="block text-[10px] text-[#5c4a3a]">{planet.degree}</span>
+                  <span className="block text-[10px] text-[#d9cbb8]">{planet.degree}</span>
                 </td>
                 <td className="px-2 py-2">{planet.house}</td>
                 <td className="px-2 py-2">
                   {planet.nakshatra}
-                  <span className="block text-[10px] text-[#5c4a3a]">Pada {planet.pada}</span>
+                  <span className="block text-[10px] text-[#d9cbb8]">Pada {planet.pada}</span>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="rounded-2xl border border-[#e4d3bc] bg-white p-3 text-sm leading-6">
-        <p className="font-medium">Birth panchang</p>
-        <p className="text-[#5c4a3a]">
+      <div className="naksha-card rounded-2xl p-3 text-sm leading-6">
+        <p className="font-medium text-[#d4b483]">Birth panchang</p>
+        <p className="text-[#d9cbb8]">
           {chart.panchang.vara} · {chart.panchang.paksha} {chart.panchang.tithi} · {chart.panchang.yoga} ·{" "}
           {chart.panchang.karana}
         </p>
@@ -497,7 +566,7 @@ function ChartBody({
       <div className="space-y-2">
         <p className="font-medium">Current gochar</p>
         {transits.map((transit) => (
-          <p key={transit.graha} className="rounded-xl border border-[#e4d3bc] bg-white p-3 text-sm leading-6">
+          <p key={transit.graha} className="naksha-card rounded-xl p-3 text-sm leading-6">
             {transit.text}
           </p>
         ))}
@@ -506,20 +575,20 @@ function ChartBody({
         <div className="space-y-2">
           <p className="font-medium">Yogas noted</p>
           {chart.yogas.map((yoga) => (
-            <p key={yoga} className="text-sm leading-6 text-[#5c4a3a]">
+            <p key={yoga} className="text-sm leading-6 text-[#d9cbb8]">
               {yoga}
             </p>
           ))}
         </div>
       ) : null}
-      <ul className="space-y-1 text-xs leading-5 text-[#5c4a3a]">
+      <ul className="space-y-1 text-xs leading-5 text-[#cbbba8]">
         {chart.notes.map((note) => (
           <li key={note}>{note}</li>
         ))}
       </ul>
       <Button
         type="button"
-        className="h-11 w-full bg-[#8b3a2a] text-[#fffaf3] hover:bg-[#732f22]"
+        className="h-11 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
         onClick={() => setTab("life")}
       >
         Read marriage and life areas
@@ -530,19 +599,19 @@ function ChartBody({
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
-      <p className="text-[10px] tracking-wide text-[#8b3a2a] uppercase">{label}</p>
+    <div className="rounded-xl border border-[#d4b483]/25 bg-[#120e18]/50 px-2 py-2">
+      <p className="text-[10px] tracking-wide text-[#d4b483] uppercase">{label}</p>
       <p className="font-heading text-lg leading-tight">{value}</p>
-      <p className="text-[11px] text-[#5c4a3a]">{detail}</p>
+      <p className="text-[11px] text-[#d9cbb8]">{detail}</p>
     </div>
   );
 }
 
 function ReadingList({ title, items }: { title: string; items: string[] }) {
   return (
-    <div className="rounded-2xl border border-[#e4d3bc] bg-white p-3">
-      <p className="font-medium">{title}</p>
-      <ul className="mt-2 space-y-2 text-sm leading-6 text-[#5c4a3a]">
+    <div className="naksha-card rounded-2xl p-3">
+      <p className="font-medium text-[#d4b483]">{title}</p>
+      <ul className="mt-2 space-y-2 text-sm leading-6 text-[#d9cbb8]">
         {items.map((item) => (
           <li key={item}>{item}</li>
         ))}

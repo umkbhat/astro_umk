@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BirthInput } from "@/lib/jyotish/chart";
-import { searchLocalPlaces, type Place } from "@/lib/places";
+import { INDIAN_PLACES, searchLocalPlaces, type Place } from "@/lib/places";
+
+const QUICK_CITIES = ["New Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Mysuru", "Pune"];
 
 type Props = {
   initial?: BirthInput | null;
@@ -102,7 +104,7 @@ export function BirthForm({ initial, onSubmit }: Props) {
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Name for this kundli"
-          className="h-11 bg-white"
+          className="naksha-input h-12"
           autoComplete="name"
         />
       </div>
@@ -114,7 +116,7 @@ export function BirthForm({ initial, onSubmit }: Props) {
             type="date"
             value={date}
             onChange={(event) => setDate(event.target.value)}
-            className="h-11 bg-white"
+            className="naksha-input h-12"
             required
           />
         </div>
@@ -125,12 +127,12 @@ export function BirthForm({ initial, onSubmit }: Props) {
             type="time"
             value={time}
             onChange={(event) => setTime(event.target.value)}
-            className="h-11 bg-white"
+            className="naksha-input h-12"
             disabled={timeUnknown}
           />
         </div>
       </div>
-      <label className="flex items-start gap-2 text-sm text-[#5c4a3a]">
+      <label className="flex items-start gap-2 text-sm text-[#d9cbb8]">
         <input
           type="checkbox"
           className="mt-1"
@@ -150,27 +152,48 @@ export function BirthForm({ initial, onSubmit }: Props) {
             setResults([]);
           }}
           placeholder="City or town, for example Mysuru"
-          className="h-11 bg-white"
+          className="naksha-input h-12"
           autoComplete="off"
         />
+        <div className="flex flex-wrap gap-2 pt-1">
+          {QUICK_CITIES.map((city) => {
+            const match = INDIAN_PLACES.find((item) => item.name === city);
+            if (!match) return null;
+            const active = place?.name === match.name;
+            return (
+              <button
+                key={city}
+                type="button"
+                onClick={() => choose(match)}
+                className={`min-h-11 rounded-full px-3.5 py-2 text-sm ${
+                  active
+                    ? "bg-[#d4b483] text-[#1a1424]"
+                    : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
+                }`}
+              >
+                {city}
+              </button>
+            );
+          })}
+        </div>
         {place ? (
-          <p className="text-xs text-[#5c4a3a]">
+          <p className="text-xs text-[#d9cbb8]">
             {place.latitude.toFixed(4)}°, {place.longitude.toFixed(4)}° · {place.timeZone}
           </p>
         ) : null}
-        {searching ? <p className="text-xs text-[#5c4a3a]">Looking up places…</p> : null}
-        {searchError ? <p className="text-xs text-[#8b3a2a]">{searchError}</p> : null}
+        {searching ? <p className="text-xs text-[#d9cbb8]">Looking up places…</p> : null}
+        {searchError ? <p className="text-xs text-[#f0b4a8]">{searchError}</p> : null}
         {shownResults.length > 0 ? (
-          <ul className="overflow-hidden rounded-lg border border-[#e4d3bc] bg-white">
+          <ul className="overflow-hidden rounded-xl border border-[#d4b483]/30 bg-[#1a1424]">
             {shownResults.map((item) => (
               <li key={`${item.name}-${item.latitude}-${item.longitude}`}>
                 <button
                   type="button"
-                  className="flex w-full flex-col items-start px-3 py-2.5 text-left text-sm hover:bg-[#f6efe4]"
+                  className="flex w-full flex-col items-start px-3 py-3 text-left text-sm hover:bg-[#2a2136]"
                   onClick={() => choose(item)}
                 >
-                  <span className="font-medium text-[#2a2118]">{item.name}</span>
-                  <span className="text-xs text-[#5c4a3a]">
+                  <span className="font-medium text-[#f7f1e8]">{item.name}</span>
+                  <span className="text-xs text-[#d9cbb8]">
                     {item.region} · {item.timeZone}
                   </span>
                 </button>
@@ -179,11 +202,11 @@ export function BirthForm({ initial, onSubmit }: Props) {
           </ul>
         ) : null}
       </div>
-      {formError ? <p className="text-sm text-[#8b3a2a]">{formError}</p> : null}
-      <Button type="submit" className="h-11 w-full bg-[#8b3a2a] text-[#fffaf3] hover:bg-[#732f22]">
-        Cast the kundli
+      {formError ? <p className="text-sm text-[#f0b4a8]">{formError}</p> : null}
+      <Button type="submit" className="h-12 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]">
+        Cast my kundli
       </Button>
-      <p className="text-xs leading-5 text-[#5c4a3a]">
+      <p className="text-xs leading-5 text-[#cbbba8]">
         Place search sends the town name to OpenStreetMap so coordinates and timezone can be resolved.
         Birth details stay on this device.
       </p>

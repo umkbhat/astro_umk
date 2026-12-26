@@ -11,7 +11,7 @@ The chart uses:
 - Birth panchang: vara, tithi, yoga, and karana
 - Current transits of Saturn, Jupiter, Rahu, Ketu, and Mars
 
-The app walks through the full flow in the UI: birth details, timezone conversion, sidereal positions, rashi and nakshatra, Lagna, dasha, reading, and chat. The Life tab reads marriage, career, money, family, children, health, and the current period from the same kundli.
+The app walks through the full flow in the UI: birth details, timezone conversion, sidereal positions, rashi and nakshatra, Lagna, dasha, reading, and chat. Home shows the chart at a glance, then life areas you can open: marriage, career, money, family, children, health, and the current period.
 
 Birth details and chat stay in the browser. There is no account and no database. Place search looks up coordinates through OpenStreetMap, with a built-in list of Indian cities if that lookup is unavailable.
 
