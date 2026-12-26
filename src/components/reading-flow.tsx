@@ -40,12 +40,11 @@ const JOURNEY = [
 
 export function JourneyIntro() {
   return (
-    <section className="mb-4 rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-4">
-      <p className="text-xs tracking-[0.16em] text-[#8b3a2a] uppercase">End-to-end flow</p>
-      <h2 className="mt-1 font-heading text-2xl">How a reading is made</h2>
-      <p className="mt-1 text-sm leading-6 text-[#5c4a3a]">
-        Naksha does not copy a daily horoscope from a website. It calculates your kundli from the
-        birth moment, then explains that chart.
+    <details className="mb-4 rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-4">
+      <summary className="cursor-pointer font-heading text-xl">How a reading is made</summary>
+      <p className="mt-2 text-sm leading-6 text-[#5c4a3a]">
+        Enter birth details below. The app calculates the kundli from that moment, then explains
+        marriage, work, and the other life areas.
       </p>
       <ol className="mt-3 space-y-3">
         {JOURNEY.map((step, index) => (
@@ -60,7 +59,7 @@ export function JourneyIntro() {
           </li>
         ))}
       </ol>
-    </section>
+    </details>
   );
 }
 
@@ -140,7 +139,7 @@ export function ChartFlow({
           className="h-11 border-[#e4d3bc] bg-white"
           onClick={onOpenKundli}
         >
-          Open kundli
+          Open chart
         </Button>
         <Button
           type="button"

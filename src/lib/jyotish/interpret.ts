@@ -83,12 +83,19 @@ export type Reading = {
   transit: string;
 };
 
+export type LifeArea = {
+  id: string;
+  title: string;
+  summary: string;
+  lead: string;
+  points: string[];
+};
+
 export function buildReading(chart: Chart, now = new Date()): Reading {
   const lagna = RASHIS[chart.lagnaSign];
   const moon = planet(chart, "Moon");
   const sun = planet(chart, "Sun");
   const tenth = chart.houses[9];
-  const seventh = chart.houses[6];
   const second = chart.houses[1];
   const sixth = chart.houses[5];
   const transits = currentTransits(chart, now);
@@ -174,13 +181,7 @@ export function buildReading(chart: Chart, now = new Date()): Reading {
     "Favour work that matches the Lagna temperament, and judge timing by the current mahadasha rather than by a single transit.",
   ].join(" ");
 
-  const marriage = [
-    houseLine(chart, 7),
-    `The 7th lord is ${RASHIS[seventh.sign].lord}. Venus is in ${planet(chart, "Venus").signName}, house ${planet(chart, "Venus").house}.`,
-    chart.yogas.find((yoga) => yoga.startsWith("Manglik")) ??
-      "Mars is not in the common Manglik houses from Lagna. Still compare charts before marriage, as families traditionally do.",
-    "Partnership improves when the 7th house themes are discussed plainly: fairness, shared duty, and timing.",
-  ].join(" ");
+  const marriage = marriageReading(chart);
 
   const wealth = [
     houseLine(chart, 2),
@@ -217,6 +218,123 @@ export function buildReading(chart: Chart, now = new Date()): Reading {
   }
 
   return { overview, good, caution, remedies, career, marriage, wealth, health, dasha, transit };
+}
+
+function splitSentences(text: string): string[] {
+  return text
+    .split(/(?<=\.)\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function lordOf(chart: Chart, house: number) {
+  const sign = chart.houses[house - 1].sign;
+  return planet(chart, RASHIS[sign].lord as PlanetPlacement["graha"]);
+}
+
+function houseFrom(fromSign: number, sign: number) {
+  return ((sign - fromSign + 12) % 12) + 1;
+}
+
+function marriageReading(chart: Chart): string {
+  const seventh = chart.houses[6];
+  const seventhLord = lordOf(chart, 7);
+  const venus = planet(chart, "Venus");
+  const jupiter = planet(chart, "Jupiter");
+  const mars = planet(chart, "Mars");
+  const moon = planet(chart, "Moon");
+  const manglikHouses = [1, 4, 7, 8, 12];
+  const marsFromMoon = houseFrom(moon.sign, mars.sign);
+  const marsFromVenus = houseFrom(venus.sign, mars.sign);
+  const timingLords = new Set(
+    [seventhLord.graha, "Venus", ...seventh.occupants].filter(Boolean),
+  );
+  const dashaTouchesMarriage =
+    timingLords.has(chart.currentDasha.maha.lord) ||
+    (chart.currentDasha.antar ? timingLords.has(chart.currentDasha.antar.lord) : false);
+
+  return [
+    houseLine(chart, 7),
+    `The 7th lord is ${seventhLord.graha}, placed in ${seventhLord.signName}, house ${seventhLord.house}, navamsa ${seventhLord.navamsa}.`,
+    `Venus, read for affection and marriage comfort, is in ${venus.signName}, house ${venus.house}, ${venus.dignity.toLowerCase()}, navamsa ${venus.navamsa}.`,
+    `Jupiter, traditionally consulted for counsel and for the husband in a woman's chart, is in ${jupiter.signName}, house ${jupiter.house}.`,
+    manglikHouses.includes(mars.house)
+      ? `Mars is in house ${mars.house} from Lagna, a Manglik indication. From the Moon, Mars is in house ${marsFromMoon}. From Venus, Mars is in house ${marsFromVenus}. Families usually weigh all three before treating this as settled.`
+      : `Mars is in house ${mars.house} from Lagna, outside the common Manglik houses. From the Moon it is in house ${marsFromMoon}, and from Venus in house ${marsFromVenus}.`,
+    dashaTouchesMarriage
+      ? `The current dasha involves ${chart.currentDasha.maha.lord}${chart.currentDasha.antar ? ` and ${chart.currentDasha.antar.lord}` : ""}, which touches the 7th house, its lord, or Venus. Partnership matters are more active in this period.`
+      : `The current dasha is ${chart.currentDasha.maha.lord}. Marriage timing is judged more closely when the dasha of the 7th lord, Venus, or a planet in the 7th is running.`,
+    "A full match still needs the other person's birth date, time, and place. This reading describes this chart only.",
+  ].join(" ");
+}
+
+export function lifeAreas(chart: Chart): LifeArea[] {
+  const reading = buildReading(chart);
+  const moon = planet(chart, "Moon");
+  const fifthLord = lordOf(chart, 5);
+  const fourthLord = lordOf(chart, 4);
+  const ninthLord = lordOf(chart, 9);
+
+  return [
+    {
+      id: "marriage",
+      title: "Marriage and partnership",
+      summary: `7th house ${chart.houses[6].signName}, Venus in ${planet(chart, "Venus").signName}.`,
+      lead: "How this chart approaches partnership, and what to weigh before marriage.",
+      points: splitSentences(reading.marriage),
+    },
+    {
+      id: "career",
+      title: "Career and work",
+      summary: `10th house ${chart.houses[9].signName}.`,
+      lead: "The work this chart supports, and how the current period colours it.",
+      points: splitSentences(reading.career),
+    },
+    {
+      id: "wealth",
+      title: "Money and gains",
+      summary: `2nd house ${chart.houses[1].signName}, 11th house ${chart.houses[10].signName}.`,
+      lead: "Income, savings, and the houses of gain.",
+      points: splitSentences(reading.wealth),
+    },
+    {
+      id: "family",
+      title: "Home and family",
+      summary: `4th house ${chart.houses[3].signName}, Moon in ${moon.signName}.`,
+      lead: "Home, parents, and the feeling of belonging.",
+      points: [
+        houseLine(chart, 4),
+        `The 4th lord is ${fourthLord.graha}, in house ${fourthLord.house}. The Moon, for mother and emotional home, is in ${moon.signName}, house ${moon.house}.`,
+        houseLine(chart, 9),
+        `The 9th lord is ${ninthLord.graha}, in house ${ninthLord.house}. The 9th is read for father, teachers, and fortune.`,
+      ],
+    },
+    {
+      id: "children",
+      title: "Children and learning",
+      summary: `5th house ${chart.houses[4].signName}.`,
+      lead: "Study, creativity, and traditional indications about children.",
+      points: [
+        houseLine(chart, 5),
+        `The 5th lord is ${fifthLord.graha}, in ${fifthLord.signName}, house ${fifthLord.house}. Jupiter, for children and counsel, is in house ${planet(chart, "Jupiter").house}.`,
+        "This is a traditional indication of learning and progeny. It is not a medical opinion.",
+      ],
+    },
+    {
+      id: "health",
+      title: "Health and daily strain",
+      summary: `Lagna ${chart.lagnaName}, 6th house ${chart.houses[5].signName}.`,
+      lead: "Traditional notes on vitality and daily pressure. See a clinician for symptoms.",
+      points: splitSentences(reading.health),
+    },
+    {
+      id: "timing",
+      title: "Current period",
+      summary: `${chart.currentDasha.maha.lord} mahadasha.`,
+      lead: "The dasha and transits active now.",
+      points: [reading.dasha, reading.transit],
+    },
+  ];
 }
 
 export function nakshatraBlurb(name: string): string {

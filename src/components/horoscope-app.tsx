@@ -10,13 +10,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { answerQuestion, chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
 import { buildChart, chartSummaryLine, type BirthInput, type Chart } from "@/lib/jyotish/chart";
 import { formatPeriodDate } from "@/lib/jyotish/dasha";
-import { buildReading } from "@/lib/jyotish/interpret";
+import { buildReading, lifeAreas } from "@/lib/jyotish/interpret";
 import { currentTransits } from "@/lib/jyotish/transits";
 
 const PROFILE_KEY = "naksha.profile";
 const CHAT_KEY = "naksha.chat";
 
-type Tab = "flow" | "chart" | "chat" | "dasha" | "remedies";
+type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies";
 
 function loadProfile(): BirthInput | null {
   try {
@@ -54,7 +54,7 @@ export function HoroscopeApp() {
   const [profile, setProfile] = useState<BirthInput | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [editing, setEditing] = useState(true);
-  const [tab, setTab] = useState<Tab>("chart");
+  const [tab, setTab] = useState<Tab>("life");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const chatEnd = useRef<HTMLDivElement>(null);
@@ -95,7 +95,7 @@ export function HoroscopeApp() {
     setProfile(input);
     setMessages([]);
     setEditing(false);
-    setTab("flow");
+    setTab("life");
   }
 
   function ask(question: string) {
@@ -128,7 +128,11 @@ export function HoroscopeApp() {
         <div className="mt-1 flex items-end justify-between gap-3">
           <div>
             <h1 className="font-heading text-3xl leading-none">Naksha</h1>
-            <p className="mt-1 text-sm text-[#5c4a3a]">Vedic kundli from date, time, and place</p>
+            <p className="mt-1 text-sm text-[#5c4a3a]">
+              {chart && !editing
+                ? `${chart.input.name} · ${chart.moonSignName} · ${chart.moonNakshatra}`
+                : "Your kundli, in plain language"}
+            </p>
           </div>
           {profile && !editing ? (
             <Button
@@ -143,15 +147,15 @@ export function HoroscopeApp() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 py-4 pb-28">
+      <main className="flex-1 px-4 py-4 pb-32">
         {editing || !profile ? <JourneyIntro /> : null}
 
         {editing || !profile ? (
           <section className="rounded-2xl border border-[#e4d3bc] bg-[#fffaf3] p-4 shadow-sm">
             <h2 className="font-heading text-2xl">Birth details</h2>
-            <p className="mt-1 mb-4 text-sm leading-6 text-[#5c4a3a]">
-              Rashi, nakshatra, and Lagna are calculated from the sky at the birth moment. Exact time
-              and place decide the ascendant.
+            <p className="mt-1 mb-4 text-base leading-6 text-[#5c4a3a]">
+              Use the date, exact time, and place from the birth record. Then you can read marriage,
+              work, family, and the rest.
             </p>
             <BirthForm initial={profile} onSubmit={saveProfile} />
             {profile ? (
@@ -196,18 +200,18 @@ export function HoroscopeApp() {
           <div className="mx-auto grid max-w-lg grid-cols-5">
             {(
               [
-                ["flow", "Flow"],
-                ["chart", "Kundli"],
-                ["chat", "Chat"],
-                ["dasha", "Dasha"],
-                ["remedies", "Upay"],
+                ["life", "Home"],
+                ["chart", "Chart"],
+                ["chat", "Ask"],
+                ["dasha", "Periods"],
+                ["remedies", "Remedies"],
               ] as const
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`h-14 text-xs ${tab === id ? "font-semibold text-[#8b3a2a]" : "text-[#5c4a3a]"}`}
+                className={`h-16 text-sm ${tab === id ? "font-semibold text-[#8b3a2a]" : "text-[#5c4a3a]"}`}
               >
                 {label}
               </button>
@@ -251,6 +255,70 @@ function ChartBody({
     );
   }
 
+  if (tab === "life") {
+    const areas = lifeAreas(chart);
+    return (
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-heading text-2xl">Hello, {chart.input.name}</h2>
+          <p className="mt-1 text-base leading-6 text-[#5c4a3a]">
+            Open a topic to read it. Marriage is open first.
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
+            <p className="text-[11px] text-[#8b3a2a]">Rashi</p>
+            <p className="font-heading text-lg leading-tight">{chart.moonSignName}</p>
+          </div>
+          <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
+            <p className="text-[11px] text-[#8b3a2a]">Nakshatra</p>
+            <p className="font-heading text-lg leading-tight">{chart.moonNakshatra}</p>
+          </div>
+          <div className="rounded-xl border border-[#e4d3bc] bg-white px-2 py-2">
+            <p className="text-[11px] text-[#8b3a2a]">Lagna</p>
+            <p className="font-heading text-lg leading-tight">{chart.lagnaName}</p>
+          </div>
+        </div>
+        {areas.map((area) => (
+          <details
+            key={area.id}
+            open={area.id === "marriage"}
+            className="rounded-2xl border border-[#e4d3bc] bg-white p-4"
+          >
+            <summary className="cursor-pointer list-none">
+              <span className="block font-heading text-xl">{area.title}</span>
+              <span className="mt-1 block text-sm leading-5 text-[#5c4a3a]">{area.lead}</span>
+            </summary>
+            <p className="mt-2 text-xs tracking-wide text-[#8b3a2a] uppercase">{area.summary}</p>
+            <div className="mt-2 space-y-2 text-base leading-7 text-[#3d3228]">
+              {area.points.map((point, index) => (
+                <p key={`${area.id}-${index}`}>{point}</p>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="mt-3 text-sm font-medium text-[#8b3a2a]"
+              onClick={() => ask(`Tell me about ${area.title.toLowerCase()}`)}
+            >
+              Ask about this
+            </button>
+          </details>
+        ))}
+        <button
+          type="button"
+          className="w-full rounded-xl border border-[#e4d3bc] bg-[#fffaf3] px-3 py-3 text-sm text-[#5c4a3a]"
+          onClick={() => setTab("flow")}
+        >
+          See how this kundli was calculated
+        </button>
+        <p className="text-xs leading-5 text-[#5c4a3a]">
+          These are traditional Jyotish indications for this birth chart. They are not medical, legal,
+          or financial advice.
+        </p>
+      </section>
+    );
+  }
+
   if (tab === "chat") {
     return (
       <section className="flex min-h-[70dvh] flex-col">
@@ -276,12 +344,12 @@ function ChartBody({
           ))}
           <div ref={chatEnd} />
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {chatSuggestions().map((suggestion) => (
             <button
               key={suggestion}
               type="button"
-              className="rounded-full border border-[#e4d3bc] bg-white px-3 py-1.5 text-xs"
+              className="shrink-0 rounded-full border border-[#e4d3bc] bg-white px-3 py-2 text-sm"
               onClick={() => ask(suggestion)}
             >
               {suggestion}
@@ -452,9 +520,9 @@ function ChartBody({
       <Button
         type="button"
         className="h-11 w-full bg-[#8b3a2a] text-[#fffaf3] hover:bg-[#732f22]"
-        onClick={() => ask("Give me my full reading")}
+        onClick={() => setTab("life")}
       >
-        Ask for the full reading
+        Read marriage and life areas
       </Button>
     </section>
   );

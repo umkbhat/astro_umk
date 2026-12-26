@@ -1,6 +1,6 @@
 import type { Chart } from "./chart";
 import { flowAnswer } from "./flow";
-import { buildReading, nakshatraBlurb } from "./interpret";
+import { buildReading, lifeAreas, nakshatraBlurb } from "./interpret";
 import { formatPeriodDate } from "./dasha";
 import { RASHIS } from "./constants";
 
@@ -17,6 +17,7 @@ const SUGGESTIONS = [
   "What is good and difficult in my chart?",
   "Tell me about career",
   "What about marriage?",
+  "Tell me about family and children",
   "Which dasha am I running?",
   "What remedies suit me?",
   "How are current transits?",
@@ -83,7 +84,22 @@ export function answerQuestion(chart: Chart, question: string, now = new Date())
   }
 
   if (includesAny(text, ["marriage", "spouse", "partner", "wedding", "manglik", "7th", "relationship"])) {
-    return reading.marriage;
+    return lifeAreas(chart)
+      .find((area) => area.id === "marriage")!
+      .points.join("\n\n");
+  }
+
+  if (includesAny(text, ["family", "home", "mother", "father", "children", "child", "learning", "education"])) {
+    return lifeAreas(chart)
+      .filter((area) => area.id === "family" || area.id === "children")
+      .map((area) => `${area.title}\n${area.points.join(" ")}`)
+      .join("\n\n");
+  }
+
+  if (includesAny(text, ["life areas", "life reading", "about me", "everything"])) {
+    return lifeAreas(chart)
+      .map((area) => `${area.title}\n${area.points.join(" ")}`)
+      .join("\n\n");
   }
 
   if (includesAny(text, ["wealth", "money", "finance", "income", "property"])) {
