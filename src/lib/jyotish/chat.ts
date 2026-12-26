@@ -21,6 +21,7 @@ const SUGGESTIONS = [
   "Which dasha am I running?",
   "What remedies suit me?",
   "How are current transits?",
+  "When is a muhurta for marriage?",
 ];
 
 export function chatSuggestions(): string[] {
@@ -35,6 +36,13 @@ export function answerQuestion(chart: Chart, question: string, now = new Date())
   const reading = buildReading(chart, now);
   const text = question.trim().toLowerCase();
   if (!text) return "Ask about rashi, nakshatra, dasha, career, marriage, health, transits, or remedies.";
+
+  if (includesAny(text, ["muhurta", "muhurtha", "upanayana", "vivaha", "griha pravesh", "namakarana"])) {
+    return [
+      "Open the Muhurta tab to review the panchanga and to list windows for marriage, upanayana, namakarana, griha pravesh, travel, new work, a vehicle, or study.",
+      "Each window is checked against this janma nakshatra and rashi: tara, Chandra bala, tithi, yoga, karana, and the lagna at the event place.",
+    ].join("\n\n");
+  }
 
   if (includesAny(text, ["how this", "how was", "calculated", "end to end", "end-to-end", "flow", "steps", "explain how"])) {
     return flowAnswer(chart);

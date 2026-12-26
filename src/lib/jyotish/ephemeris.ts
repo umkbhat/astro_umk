@@ -70,11 +70,28 @@ export function sunriseUtc(
   latitude: number,
   longitude: number,
 ): Date | null {
+  return riseSetUtc(date, latitude, longitude, 1);
+}
+
+export function sunsetUtc(
+  date: Date,
+  latitude: number,
+  longitude: number,
+): Date | null {
+  return riseSetUtc(date, latitude, longitude, -1);
+}
+
+function riseSetUtc(
+  date: Date,
+  latitude: number,
+  longitude: number,
+  direction: 1 | -1,
+): Date | null {
   const observer = new Astronomy.Observer(latitude, longitude, 0);
   const found = Astronomy.SearchRiseSet(
     Astronomy.Body.Sun,
     observer,
-    1,
+    direction,
     date,
     1.5,
   );

@@ -1,6 +1,8 @@
 import { lahiriAyanamsa } from "../src/lib/jyotish/ephemeris";
 import { buildChart } from "../src/lib/jyotish/chart";
 import { zonedLocalToUtc } from "../src/lib/jyotish/time";
+import { panchangaAt } from "../src/lib/jyotish/panchanga";
+import { findMuhurtas, taraFrom } from "../src/lib/jyotish/muhurta";
 import { nakshatraFromLongitude } from "../src/lib/jyotish/constants";
 
 function assert(condition: unknown, message: string) {
@@ -43,6 +45,27 @@ assert(chart.lagnaName.length > 0, "Lagna missing");
 
 const houses = new Set(chart.planets.map((planet) => planet.house));
 assert([...houses].every((house) => house >= 1 && house <= 12), "House out of range");
+
+const birthMoment = panchangaAt(ist, {
+  latitude: 28.6139,
+  longitude: 77.209,
+  timeZone: "Asia/Kolkata",
+});
+assert(birthMoment.nakshatra === chart.moonNakshatra, "Birth panchanga nakshatra mismatch");
+assert(birthMoment.tithi === chart.panchang.tithi, `Tithi mismatch: ${birthMoment.tithi}`);
+assert(birthMoment.yoga === chart.panchang.yoga, `Yoga mismatch: ${birthMoment.yoga}`);
+assert(taraFrom("Rohini", "Rohini").name === "Janma", "Rohini tara should start at Janma");
+assert(taraFrom("Rohini", "Mrigashira").name === "Sampat", "Next star should be Sampat");
+
+const windows = findMuhurtas(
+  chart,
+  "marriage",
+  { latitude: 28.6139, longitude: 77.209, timeZone: "Asia/Kolkata" },
+  "2026-12-26",
+  45,
+);
+assert(windows.every((item) => item.panchanga.karana !== "Vishti"), "Vishti window was kept");
+assert(windows.every((item) => item.tara.favourable), "Unfavourable tara was kept");
 
 console.log(
   JSON.stringify(

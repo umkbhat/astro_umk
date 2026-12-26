@@ -10,6 +10,8 @@ The chart uses:
 - Vimshottari mahadasha and antardasha
 - Birth panchang: vara, tithi, yoga, and karana
 - Current transits of Saturn, Jupiter, Rahu, Ketu, and Mars
+- Daily panchanga, tara, and Chandra bala from the janma nakshatra and rashi
+- Muhurta windows for marriage, upanayana, namakarana, griha pravesh, travel, new work, a vehicle, and study
 
 The app walks through the full flow in the UI: birth details, timezone conversion, sidereal positions, rashi and nakshatra, Lagna, dasha, reading, and chat. Home shows the chart at a glance, then life areas you can open: marriage, career, money, family, children, health, and the current period.
 

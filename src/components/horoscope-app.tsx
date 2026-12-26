@@ -9,12 +9,14 @@ import {
   MessageCircle,
   ScrollText,
   Sparkles,
+  CalendarDays,
   Users,
   Wallet,
   Baby,
   Activity,
 } from "lucide-react";
 import { BirthForm } from "@/components/birth-form";
+import { MuhurtaPanel } from "@/components/muhurta-panel";
 import { KundliChart } from "@/components/kundli-chart";
 import { ChartFlow, JourneyIntro } from "@/components/reading-flow";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +31,7 @@ import { currentTransits } from "@/lib/jyotish/transits";
 const PROFILE_KEY = "naksha.profile";
 const CHAT_KEY = "naksha.chat";
 
-type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies";
+type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta";
 
 function loadProfile(): BirthInput | null {
   try {
@@ -210,11 +212,12 @@ export function HoroscopeApp() {
 
       {chart && !editing ? (
         <nav className="fixed inset-x-0 bottom-0 border-t border-[#d4b483]/20 bg-[#120e18]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-          <div className="mx-auto grid max-w-lg grid-cols-5 md:max-w-3xl">
+          <div className="mx-auto grid max-w-lg grid-cols-6 md:max-w-3xl">
             {(
               [
                 ["life", "Home", Home],
                 ["chart", "Chart", ScrollText],
+                ["muhurta", "Muhurta", CalendarDays],
                 ["chat", "Ask", MessageCircle],
                 ["dasha", "Periods", Clock3],
                 ["remedies", "Remedies", Sparkles],
@@ -224,7 +227,7 @@ export function HoroscopeApp() {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${
+                className={`flex h-16 flex-col items-center justify-center gap-1 text-[10px] ${
                   tab === id ? "font-semibold text-[#d4b483]" : "text-[#cbbba8]"
                 }`}
               >
@@ -261,6 +264,10 @@ function ChartBody({
   const reading = buildReading(chart);
   const transits = currentTransits(chart);
   const [topic, setTopic] = useState("marriage");
+
+  if (tab === "muhurta") {
+    return <MuhurtaPanel chart={chart} />;
+  }
 
   if (tab === "flow") {
     return (
@@ -364,10 +371,10 @@ function ChartBody({
           <button
             type="button"
             className="naksha-card rounded-2xl px-3 py-3 text-left text-sm"
-            onClick={() => setTab("chart")}
+            onClick={() => setTab("muhurta")}
           >
-            <span className="block text-[#d4b483]">Kundli</span>
-            Open the chart
+            <span className="block text-[#d4b483]">Panchanga</span>
+            Muhurta for marriage and rites
           </button>
           <button
             type="button"
