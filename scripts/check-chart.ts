@@ -1,0 +1,59 @@
+import { lahiriAyanamsa } from "../src/lib/jyotish/ephemeris";
+import { buildChart } from "../src/lib/jyotish/chart";
+import { zonedLocalToUtc } from "../src/lib/jyotish/time";
+import { nakshatraFromLongitude } from "../src/lib/jyotish/constants";
+
+function assert(condition: unknown, message: string) {
+  if (!condition) throw new Error(message);
+}
+
+const j2000 = lahiriAyanamsa(new Date("2000-01-01T12:00:00Z"));
+assert(Math.abs(j2000 - 23.857) < 0.02, `J2000 ayanamsa drifted: ${j2000}`);
+
+const y2026 = lahiriAyanamsa(new Date("2026-01-01T00:00:00Z"));
+assert(y2026 > 24.15 && y2026 < 24.3, `2026 ayanamsa out of range: ${y2026}`);
+
+const ist = zonedLocalToUtc(1990, 8, 15, 6, 30, "Asia/Kolkata");
+assert(ist.toISOString() === "1990-08-15T01:00:00.000Z", `IST conversion failed: ${ist.toISOString()}`);
+
+const chart = buildChart({
+  name: "Check",
+  date: "1990-08-15",
+  time: "06:30",
+  timeUnknown: false,
+  placeName: "New Delhi",
+  latitude: 28.6139,
+  longitude: 77.209,
+  timeZone: "Asia/Kolkata",
+});
+
+const sun = chart.planets.find((planet) => planet.graha === "Sun");
+assert(sun, "Sun missing");
+assert(sun!.signName === "Karka", `Expected Sun in Karka on 15 Aug 1990 sidereal, got ${sun!.signName} ${sun!.degree}`);
+
+const moon = chart.planets.find((planet) => planet.graha === "Moon");
+assert(moon, "Moon missing");
+assert(moon!.signName === "Vrishabha", `Expected Moon in Vrishabha, got ${moon!.signName} ${moon!.degree}`);
+assert(chart.moonNakshatra === "Rohini", `Expected Rohini, got ${chart.moonNakshatra}`);
+const moonNak = nakshatraFromLongitude(moon!.longitude);
+assert(moonNak.name === chart.moonNakshatra, "Moon nakshatra mismatch");
+assert(chart.moonPada >= 1 && chart.moonPada <= 4, "Pada out of range");
+assert(chart.dashas.length >= 9, "Dasha sequence too short");
+assert(chart.lagnaName.length > 0, "Lagna missing");
+
+const houses = new Set(chart.planets.map((planet) => planet.house));
+assert([...houses].every((house) => house >= 1 && house <= 12), "House out of range");
+
+console.log(
+  JSON.stringify(
+    {
+      ayanamsa: chart.ayanamsa,
+      lagna: `${chart.lagnaName} ${chart.lagnaDegree}`,
+      moon: `${chart.moonSignName} ${chart.moonNakshatra} pada ${chart.moonPada}`,
+      sun: `${sun!.signName} ${sun!.degree}`,
+      dasha: chart.currentDasha.maha.lord,
+    },
+    null,
+    2,
+  ),
+);

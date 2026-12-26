@@ -1,0 +1,10 @@
+{
+  "name": "Naksha Vedic kundli",
+  "short_name": "Naksha",
+  "description": "Indian horoscope from birth date, exact time, and place.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f0e6",
+  "theme_color": "#f6f0e6",
+  "lang": "en"
+}
