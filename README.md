@@ -15,7 +15,7 @@ The chart uses:
 
 The app walks through the full flow in the UI: birth details, timezone conversion, sidereal positions, rashi and nakshatra, Lagna, dasha, reading, and chat. Home shows the chart at a glance, then life areas you can open: marriage, career, money, family, children, health, and the current period.
 
-Signup uses an email and a name. There is no password. After signup, the same device stays signed in. On another device, enter the same email to continue. Registered emails and names are stored so the app can check them. The chart itself is calculated in the browser, and the kundli and chat stay in the browser. When you ask a chat question, the app sends the birth details to its server to rebuild that kundli. If Grok is connected, the server also sends a short chart summary and the question to Grok, and sends the current chat text when the language changes. Those chat details are not saved in the app database. Place search looks up coordinates through OpenStreetMap, with a built-in list of Indian cities if that lookup is unavailable.
+Signup uses an email and a name. There is no password. After signup, the same device stays signed in. On another device, enter the same email to continue. Registered emails and names are stored so the app can check them. The chart itself is calculated in the browser, and the kundli and chat stay in the browser. When you ask a chat question, the app sends the birth details to its server to rebuild that kundli. If Grok is connected, the server also sends a short chart summary and the question to Grok, and sends the current chat text when the language changes. Those chat details are not saved in the app database. The server does store the signed-in email’s chat plan: one free Grok question, then a ₹99 week. During that week it counts tokens and LLM cost, and stops at 40,000 tokens or ₹10 of LLM cost, whichever comes first. Payment uses Razorpay when `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. Place search looks up coordinates through OpenStreetMap, with a built-in list of Indian cities if that lookup is unavailable.
 
 The language picker covers English, Hindi, Bengali, Telugu, Marathi, Tamil, Urdu, Gujarati, Kannada, Malayalam, Odia, Punjabi, Assamese, Spanish, French, Portuguese, German, Arabic, Chinese, Japanese, Russian, and Indonesian. The choice is remembered on the device. Screen text, chart labels, life readings, chat answers, the calculation flow, and muhurta notes follow the selected language. Changing the language also translates the chat already on screen, and those translation tokens are added to the chat total. Rashi, nakshatra, and graha names use the local script for Indian languages. Hindi also translates the short rashi and nakshatra nature notes. Other languages translate the rashi notes; the longer nakshatra nature notes stay in English.
 
@@ -31,6 +31,8 @@ npm run dev
 Open the local URL shown in the terminal. On iPhone or Android, use the same site in the browser, or add it to the home screen.
 
 For Grok chat, set `XAI_API_KEY` from the Grok Console API keys page. The published app reads the same name from App Secrets. The key stays on the server.
+
+For the ₹99 week, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from the Razorpay dashboard. The secret stays on the server. Without those keys, chat tracking still runs and the pay button says payment is not connected.
 
 ## Scripts
 

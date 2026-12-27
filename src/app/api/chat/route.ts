@@ -4,6 +4,8 @@ import { buildChart, type BirthInput } from "@/lib/jyotish/chart";
 import { chartBrief } from "@/lib/jyotish/chart-brief";
 import { answerQuestion } from "@/lib/jyotish/chat";
 import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
+import { normalizeEmail, validEmail } from "@/lib/account";
+import { accountExists, readPlan, recordUsage, releaseAsk, reserveAsk } from "@/lib/plan";
 
 function refuseCrossSite(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
@@ -76,7 +78,15 @@ export async function POST(request: Request) {
     return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
   }
 
-  let body: { action?: string; question?: string; birth?: unknown; locale?: string; history?: unknown; messages?: unknown };
+  let body: {
+    action?: string;
+    question?: string;
+    birth?: unknown;
+    locale?: string;
+    history?: unknown;
+    messages?: unknown;
+    email?: string;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -84,6 +94,10 @@ export async function POST(request: Request) {
   }
 
   const locale = LOCALES.includes(body.locale as Locale) ? (body.locale as Locale) : "en";
+  const email = normalizeEmail(body.email ?? "");
+  if (!validEmail(email) || !(await accountExists(email))) {
+    return reply({ error: "Sign up to ask." }, 401);
+  }
 
   if (body.action === "translate") {
     const messages = readTranslateMessages(body.messages);
@@ -91,19 +105,28 @@ export async function POST(request: Request) {
     if (!grokConfigured()) {
       return reply({ messages: messages.map((message) => message.text), usage: emptyUsage, source: "chart" });
     }
+    const reserved = await reserveAsk(email, "translate");
+    if (!reserved) {
+      const plan = await readPlan(email);
+      return reply({ error: plan.reason === "limit" ? "This week's chat limit is used." : "Pay ₹99 for a week of chat.", plan }, 402);
+    }
     if (await takeLimit("chat:grok", 120, 60)) {
+      await releaseAsk(email);
       return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
     }
     try {
       const earlier = messages.length > 24 ? messages.slice(0, -24) : [];
       const recent = messages.slice(-24);
       const translated = await translateChat(recent, LOCALE_META[locale].english);
+      const plan = await recordUsage(email, "translate", translated.usage);
       return reply({
         messages: [...earlier.map((message) => message.text), ...translated.messages],
         usage: translated.usage,
         source: "grok",
+        plan,
       });
     } catch {
+      await releaseAsk(email);
       return reply({ error: "Could not get an answer. Try again." }, 502);
     }
   }
@@ -124,10 +147,18 @@ export async function POST(request: Request) {
       text: answerQuestion(chart, question, new Date(), locale),
       usage: emptyUsage,
       source: "chart",
+      plan: await readPlan(email),
     });
   }
 
+  const reserved = await reserveAsk(email, "ask");
+  if (!reserved) {
+    const plan = await readPlan(email);
+    return reply({ error: plan.reason === "limit" ? "This week's chat limit is used." : "Pay ₹99 for a week of chat.", plan }, 402);
+  }
+
   if (await takeLimit("chat:grok", 120, 60)) {
+    await releaseAsk(email);
     return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
   }
 
@@ -138,13 +169,16 @@ export async function POST(request: Request) {
       language: LOCALE_META[locale].english,
       history: readHistory(body.history),
     });
+    const plan = await recordUsage(email, "ask", answer.usage);
     return reply({
       text: answer.text,
       usage: answer.usage,
       source: "grok",
       model: answer.model,
+      plan,
     });
   } catch {
+    await releaseAsk(email);
     return reply({ error: "Could not get an answer. Try again." }, 502);
   }
 }

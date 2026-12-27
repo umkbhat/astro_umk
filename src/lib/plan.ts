@@ -1,0 +1,183 @@
+import { sql } from "@/lib/db";
+import type { TokenUsage } from "@/lib/llm";
+import type { PlanStatus } from "@/lib/plan-status";
+
+export type { PlanStatus };
+
+export const PLAN_PRICE_PAISE = 9900;
+export const PLAN_DAYS = 7;
+export const TOKEN_LIMIT = 40000;
+export const COST_LIMIT_INR = 10;
+export const INR_PER_USD = 95;
+export const FREE_QUESTIONS = 1;
+
+const COST_LIMIT_USD = COST_LIMIT_INR / INR_PER_USD;
+const INPUT_USD = 1.25 / 1_000_000;
+const OUTPUT_USD = 2.5 / 1_000_000;
+
+type PlanRow = {
+  email: string;
+  free_used: number;
+  plan_expires_at: string | Date | null;
+  tokens_used: number;
+  cost_usd: string | number;
+  reserved: number;
+};
+
+export function billedOutput(usage: TokenUsage): number {
+  return usage.reasoning > usage.output ? usage.output + usage.reasoning : usage.output;
+}
+
+export function billedTotal(usage: TokenUsage): number {
+  return usage.input + billedOutput(usage);
+}
+
+export function usageCostUsd(usage: TokenUsage): number {
+  return usage.input * INPUT_USD + billedOutput(usage) * OUTPUT_USD;
+}
+
+function expiresAt(value: string | Date | null): Date | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function paidNow(row: PlanRow, now = new Date()): boolean {
+  const end = expiresAt(row.plan_expires_at);
+  return end !== null && end.getTime() > now.getTime();
+}
+
+function toStatus(row: PlanRow): PlanStatus {
+  const paid = paidNow(row);
+  const costInr = Number(row.cost_usd) * INR_PER_USD;
+  const underCap = row.tokens_used < TOKEN_LIMIT && Number(row.cost_usd) < COST_LIMIT_USD;
+  const freeLeft = Math.max(0, FREE_QUESTIONS - row.free_used);
+  const canAsk = paid ? underCap : freeLeft > 0;
+  return {
+    email: row.email,
+    paid,
+    freeLeft: paid ? 0 : freeLeft,
+    expiresAt: paid ? expiresAt(row.plan_expires_at)?.toISOString() ?? null : null,
+    tokensUsed: paid ? row.tokens_used : 0,
+    tokenLimit: TOKEN_LIMIT,
+    costInr: paid ? Math.round(costInr * 100) / 100 : 0,
+    costLimitInr: COST_LIMIT_INR,
+    canAsk,
+    canTranslate: paid && underCap,
+    reason: canAsk ? "ok" : paid ? "limit" : "pay",
+  };
+}
+
+async function ensurePlan(email: string): Promise<PlanRow> {
+  await sql("insert into chat_plans (email) values ($1) on conflict (email) do nothing", [email]);
+  const rows = await sql<PlanRow>(
+    `select email, free_used, plan_expires_at, tokens_used, cost_usd, reserved
+     from chat_plans where email = $1`,
+    [email],
+  );
+  if (!rows[0]) throw new Error("Could not read this plan.");
+  return rows[0];
+}
+
+export async function accountExists(email: string): Promise<boolean> {
+  const rows = await sql<{ email: string }>("select email from accounts where email = $1", [email]);
+  return Boolean(rows[0]);
+}
+
+export async function readPlan(email: string): Promise<PlanStatus> {
+  return toStatus(await ensurePlan(email));
+}
+
+export async function reserveAsk(email: string, kind: "ask" | "translate"): Promise<PlanStatus | null> {
+  await ensurePlan(email);
+  const rows = await sql<PlanRow>(
+    `update chat_plans
+     set reserved = 1, updated_at = now()
+     where email = $1
+       and (reserved = 0 or updated_at < now() - interval '2 minutes')
+       and (
+         (
+           $2 = 'ask'
+           and (
+             (plan_expires_at > now() and tokens_used < $3 and cost_usd < $4)
+             or ((plan_expires_at is null or plan_expires_at <= now()) and free_used < $5)
+           )
+         )
+         or (
+           $2 = 'translate'
+           and plan_expires_at > now()
+           and tokens_used < $3
+           and cost_usd < $4
+         )
+       )
+     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved`,
+    [email, kind, TOKEN_LIMIT, COST_LIMIT_USD, FREE_QUESTIONS],
+  );
+  return rows[0] ? toStatus(rows[0]) : null;
+}
+
+export async function releaseAsk(email: string): Promise<void> {
+  await sql("update chat_plans set reserved = 0, updated_at = now() where email = $1", [email]);
+}
+
+export async function recordUsage(email: string, kind: "ask" | "translate", usage: TokenUsage): Promise<PlanStatus> {
+  const total = billedTotal(usage);
+  const output = billedOutput(usage);
+  const cost = usageCostUsd(usage);
+  await sql(
+    `insert into chat_usage_events
+      (email, kind, input_tokens, output_tokens, reasoning_tokens, total_tokens, cost_usd)
+     values ($1, $2, $3, $4, $5, $6, $7)`,
+    [email, kind, usage.input, output, usage.reasoning, total, cost],
+  );
+  const rows = await sql<PlanRow>(
+    `update chat_plans
+     set reserved = 0,
+         free_used = case
+           when $2 = 'ask' and (plan_expires_at is null or plan_expires_at <= now()) then free_used + 1
+           else free_used
+         end,
+         tokens_used = case when plan_expires_at > now() then tokens_used + $3 else tokens_used end,
+         input_tokens = case when plan_expires_at > now() then input_tokens + $4 else input_tokens end,
+         output_tokens = case when plan_expires_at > now() then output_tokens + $5 else output_tokens end,
+         cost_usd = case when plan_expires_at > now() then cost_usd + $6 else cost_usd end,
+         updated_at = now()
+     where email = $1
+     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved`,
+    [email, kind, total, usage.input, output, cost],
+  );
+  if (!rows[0]) throw new Error("Could not save token use.");
+  return toStatus(rows[0]);
+}
+
+export async function activateWeek(email: string, orderId: string, paymentId: string): Promise<PlanStatus> {
+  const existing = await sql<{ status: string; email: string }>(
+    "select status, email from chat_payments where order_id = $1",
+    [orderId],
+  );
+  if (!existing[0] || existing[0].email !== email) throw new Error("Unknown payment.");
+  const claimed = await sql<{ order_id: string }>(
+    `update chat_payments
+     set status = 'paid', payment_id = $2, paid_at = now()
+     where order_id = $1 and email = $3 and status <> 'paid'
+     returning order_id`,
+    [orderId, paymentId, email],
+  );
+  if (claimed[0]) {
+    await ensurePlan(email);
+    await sql(
+      `update chat_plans
+       set plan_started_at = now(),
+           plan_expires_at = now() + ($2::text || ' days')::interval,
+           tokens_used = 0,
+           input_tokens = 0,
+           output_tokens = 0,
+           cost_usd = 0,
+           reserved = 0,
+           updated_at = now()
+       where email = $1`,
+      [email, String(PLAN_DAYS)],
+    );
+  }
+  return readPlan(email);
+}
