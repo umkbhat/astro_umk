@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Grahalipi">
+  <rect width="128" height="128" fill="#1a1224"/>
+  <path fill="#e0c48a" d="M70.2 12.8a12.2 12.2 0 1 0 0 21.8 9.6 9.6 0 1 1 0-21.8z"/>
+  <circle cx="64" cy="39.4" r="2.15" fill="#e0c48a"/>
+  <path fill="none" stroke="#e0c48a" stroke-width="5" stroke-linejoin="round" d="M64 46.5 100 82.5 64 118.5 28 82.5Z"/>
+  <path fill="none" stroke="#e0c48a" stroke-width="3.5" stroke-linejoin="round" d="M46 64.5h36v36H46z"/>
+  <path fill="none" stroke="#e0c48a" stroke-width="3.3" stroke-linecap="round" d="M46 64.5 82 100.5M82 64.5 46 100.5"/>
+</svg>

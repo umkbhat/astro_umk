@@ -414,7 +414,7 @@ export function HoroscopeApp() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.jpg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl" />
+            <img src="/logo.svg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl" />
             <div className="min-w-0">
             <p className="text-[11px] tracking-[0.22em] text-[#d4b483] uppercase">{locale === "en" ? "Vedic kundli" : tx("chart")}</p>
             <h1 className="mt-1 font-heading text-4xl leading-none">{APP_NAME}</h1>
