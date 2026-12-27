@@ -4,14 +4,19 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/components/locale-provider";
 import type { BookingView } from "@/components/booking-panel";
-import { EPUJAS, type EpujaId } from "@/lib/epuja";
+import { EPUJA_LANGUAGES, EPUJAS, type EpujaId } from "@/lib/epuja";
 import type { Chart } from "@/lib/jyotish/chart";
 
 export function EpujaPanel({ chart }: { chart: Chart }) {
   const { tx } = useLocale();
   const [pujaId, setPujaId] = useState<EpujaId>("epuja-ganapati");
+  const [eventName, setEventName] = useState("Ganapati puja");
+  const [details, setDetails] = useState("");
+  const [language, setLanguage] = useState("Kannada");
+  const [otherLanguage, setOtherLanguage] = useState("");
   const [date, setDate] = useState("");
   const [placeName, setPlaceName] = useState(chart.input.placeName);
   const [phone, setPhone] = useState("");
@@ -39,6 +44,8 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
     return () => window.removeEventListener("grahalipi-bookings", load);
   }, []);
 
+  const chosenLanguage = language === "Other" ? otherLanguage.trim() : language;
+
   return (
     <section className="space-y-4">
       <div>
@@ -54,7 +61,11 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
             <button
               key={item.id}
               type="button"
-              onClick={() => setPujaId(item.id)}
+              onClick={() => {
+                setPujaId(item.id);
+                if (item.id !== "epuja-custom") setEventName(item.title);
+                else setEventName("");
+              }}
               className={`min-h-11 rounded-full px-3.5 py-2 text-sm ${
                 pujaId === item.id
                   ? "bg-[#d4b483] text-[#1a1424]"
@@ -68,7 +79,7 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
       </div>
 
       <form
-        className="naksha-card space-y-2 rounded-3xl p-4"
+        className="naksha-card space-y-3 rounded-3xl p-4"
         onSubmit={(event) => {
           event.preventDefault();
           setBusy(true);
@@ -79,6 +90,9 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
             body: JSON.stringify({
               action: "request",
               eventId: pujaId,
+              eventName,
+              language: chosenLanguage,
+              details,
               eventDate: date,
               windowLabel: "E-Puja",
               placeName,
@@ -94,12 +108,64 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
                 return;
               }
               setMessage(payload.mailed ? tx("epujaSent") : tx("epujaSaved"));
+              setDetails("");
+              setDate("");
+              setPhone("");
+              setNote("");
               window.dispatchEvent(new Event("grahalipi-bookings"));
             })
             .catch(() => setMessage(tx("bookingFailed")))
             .finally(() => setBusy(false));
         }}
       >
+        <div className="space-y-1">
+          <Label htmlFor="epuja-event" className="text-[#d9cbb8]">{tx("epujaEvent")}</Label>
+          <Input
+            id="epuja-event"
+            value={eventName}
+            onChange={(event) => {
+              const next = event.target.value;
+              setEventName(next);
+              const selected = EPUJAS.find((item) => item.id === pujaId);
+              if (!selected || selected.title !== next) setPujaId("epuja-custom");
+            }}
+            className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="epuja-details" className="text-[#d9cbb8]">{tx("epujaDetails")}</Label>
+          <Textarea
+            id="epuja-details"
+            value={details}
+            onChange={(event) => setDetails(event.target.value)}
+            className="min-h-24 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="epuja-language" className="text-[#d9cbb8]">{tx("epujaLanguage")}</Label>
+          <select
+            id="epuja-language"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            className="h-11 w-full rounded-lg border border-[#d4b483]/30 bg-[#1a1424] px-2.5 text-sm text-[#f4efe6]"
+          >
+            {EPUJA_LANGUAGES.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        {language === "Other" ? (
+          <div className="space-y-1">
+            <Label htmlFor="epuja-language-other" className="text-[#d9cbb8]">{tx("epujaLanguageOther")}</Label>
+            <Input
+              id="epuja-language-other"
+              value={otherLanguage}
+              onChange={(event) => setOtherLanguage(event.target.value)}
+              className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+            />
+          </div>
+        ) : null}
         <div className="space-y-1">
           <Label htmlFor="epuja-date" className="text-[#d9cbb8]">{tx("epujaDate")}</Label>
           <Input
@@ -151,6 +217,8 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
             <p>
               {booking.event_title} · {booking.event_date}
             </p>
+            {booking.event_language ? <p className="text-[#d9cbb8]">{booking.event_language}</p> : null}
+            {booking.event_details ? <p>{booking.event_details}</p> : null}
             <p className="text-[#d9cbb8]">
               {booking.place_name} · {booking.status}
             </p>

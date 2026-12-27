@@ -17,6 +17,8 @@ export type BookingView = {
   place_name: string;
   phone: string;
   note: string;
+  event_language: string;
+  event_details: string;
   status: string;
   amount_inr: number | null;
   due_status: string | null;
@@ -202,6 +204,8 @@ export function OwnerBookings() {
           <p className="text-[#d9cbb8]">
             {booking.kundli_name} · {booking.place_name} · {booking.window_label || "—"}
           </p>
+          {booking.event_language ? <p>{booking.event_language}</p> : null}
+          {booking.event_details ? <p>{booking.event_details}</p> : null}
           {booking.note ? <p>{booking.note}</p> : null}
           <p>{booking.status}</p>
           {booking.status === "requested" ? (

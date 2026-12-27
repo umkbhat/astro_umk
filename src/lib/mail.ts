@@ -117,6 +117,8 @@ export type BookingMail = {
   placeName: string;
   phone: string;
   note: string;
+  language: string;
+  details: string;
 };
 
 export function bookingSubject(details: BookingMail): string {
@@ -133,6 +135,8 @@ export async function sendBookingRequest(to: string, details: BookingMail): Prom
     `Phone: ${details.phone}`,
     `Kundli: ${details.kundliName}`,
     `Event: ${details.eventTitle}`,
+    `Language: ${details.language || "Not set"}`,
+    `Details: ${details.details || "None"}`,
     `Date: ${details.eventDate}`,
     `Time: ${details.windowLabel || "Not set"}`,
     `Place: ${details.placeName}`,
@@ -146,7 +150,7 @@ export async function sendBookingRequest(to: string, details: BookingMail): Prom
     subject: bookingSubject(details),
     text: lines.join("\n"),
     html: `<p>${details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request."}</p><ul>${lines
-      .slice(2, 12)
+      .slice(2, 14)
       .map((line) => `<li>${escapeHtml(line)}</li>`)
       .join("")}</ul><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
   });

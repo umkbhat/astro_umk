@@ -19,6 +19,8 @@ type BookingRow = {
   place_name: string;
   phone: string;
   note: string;
+  event_language: string;
+  event_details: string;
   status: string;
   owner_note: string | null;
   created_at: string | Date;
@@ -56,11 +58,13 @@ function mailDetails(row: BookingRow): BookingMail {
     placeName: row.place_name,
     phone: row.phone,
     note: row.note,
+    language: row.event_language,
+    details: row.event_details,
   };
 }
 
 const BOOKING_COLUMNS = `b.id, b.email, b.account_name, b.kundli_name, b.event_id, b.event_title, b.event_date,
-  b.window_label, b.place_name, b.phone, b.note, b.status, b.owner_note, b.created_at`;
+  b.window_label, b.place_name, b.phone, b.note, b.event_language, b.event_details, b.status, b.owner_note, b.created_at`;
 
 async function listBookings(email: string, owner: boolean): Promise<BookingRow[]> {
   if (owner) {
@@ -114,6 +118,9 @@ export async function POST(request: Request) {
     kundliName?: string;
     phone?: string;
     note?: string;
+    eventName?: string;
+    language?: string;
+    details?: string;
     id?: string;
     amountInr?: number;
     ownerNote?: string;
@@ -144,19 +151,25 @@ export async function POST(request: Request) {
     const kundliName = clean(body.kundliName, 80);
     const phone = clean(body.phone, 20);
     const note = clean(body.note, 400);
+    const eventName = epuja ? clean(body.eventName, 120) : event?.title ?? "";
+    const language = epuja ? clean(body.language, 40) : "";
+    const details = epuja ? clean(body.details, 800) : "";
     const windowLabel = epuja ? "E-Puja" : clean(body.windowLabel, 80);
     if (!event || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || !placeName || !kundliName || !validPhone(phone)) {
       return reply({ error: "Enter the event, date, place, and a phone number." }, 400);
+    }
+    if (epuja && (!eventName || !language || !details)) {
+      return reply({ error: "Enter the language, event name, and exact details." }, 400);
     }
     const account = await sql<{ name: string }>("select name from accounts where email = $1", [email]);
     if (!account[0]) return reply({ error: "Sign up to request a booking." }, 401);
     const id = crypto.randomUUID();
     const rows = await sql<BookingRow>(
       `insert into booking_requests
-        (id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       returning id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, status, owner_note, created_at, null::text as due_id, null::int as amount_inr, null::text as due_status`,
-      [id, email, account[0].name, kundliName, event.id, event.title, eventDate, windowLabel, placeName, phone, note],
+        (id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, event_language, event_details)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       returning id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, event_language, event_details, status, owner_note, created_at, null::text as due_id, null::int as amount_inr, null::text as due_status`,
+      [id, email, account[0].name, kundliName, event.id, eventName, eventDate, windowLabel, placeName, phone, note, language, details],
     );
     const row = rows[0];
     if (!row) return reply({ error: "Could not save this booking." }, 500);
