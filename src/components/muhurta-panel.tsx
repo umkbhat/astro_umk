@@ -38,18 +38,13 @@ export function MuhurtaPanel({ chart, paid }: { chart: Chart; paid: boolean }) {
   const event = eventById(eventId);
   const [review, setReview] = useState<DayReview | null>(null);
   const [windows, setWindows] = useState<MuhurtaWindow[]>([]);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(paid);
   const [mailing, setMailing] = useState(false);
   const [mailNote, setMailNote] = useState<"" | "mailSent" | "mailUnavailable" | "mailFailed">("");
   const [mailPlace, setMailPlace] = useState<"top" | "bottom" | "">("");
 
   useEffect(() => {
-    if (!paid) {
-      setBusy(false);
-      setReview(null);
-      setWindows([]);
-      return;
-    }
+    if (!paid) return;
     let cancelled = false;
     const handle = window.setTimeout(() => {
       if (cancelled) return;

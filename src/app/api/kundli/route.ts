@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   }
 
   if (body.action === "reminder") {
-    if (!plan.paid) return reply({ error: "Dasha reminder email is included with the ₹99 week." }, 402);
+    if (!plan.paid) return reply({ error: "Dasha reminder email is included with the ₹99 month." }, 402);
     await setReminderOptIn(email, body.reminder === true);
     return reply({ reminder: await reminderOptIn(email) });
   }
