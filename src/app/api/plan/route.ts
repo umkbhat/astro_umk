@@ -1,6 +1,5 @@
-import { normalizeEmail, validEmail } from "@/lib/account";
-import { accountExists, readPlan } from "@/lib/plan";
-import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
+import { emailForSession, readPlan } from "@/lib/plan";
+import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
@@ -22,17 +21,8 @@ export async function POST(request: Request) {
     return reply({ error: "Too many tries. Wait a few minutes and try again." }, 429);
   }
 
-  let body: { email?: string };
-  try {
-    body = (await request.json()) as { email?: string };
-  } catch {
-    return reply({ error: "Sign up to see this plan." }, 400);
-  }
-
-  const email = normalizeEmail(body.email ?? "");
-  if (!validEmail(email) || !(await accountExists(email))) {
-    return reply({ error: "Sign up to see this plan." }, 401);
-  }
+  const email = await emailForSession(sessionToken(request));
+  if (!email) return reply({ error: "Sign up to see this plan." }, 401);
 
   return reply(await readPlan(email));
 }

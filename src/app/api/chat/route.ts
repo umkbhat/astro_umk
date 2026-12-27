@@ -3,9 +3,8 @@ import { askGrok, grokConfigured, translateChat, type ChatTurn, type TokenUsage 
 import { buildChart, type BirthInput } from "@/lib/jyotish/chart";
 import { chartBrief } from "@/lib/jyotish/chart-brief";
 import { answerQuestion } from "@/lib/jyotish/chat";
-import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
-import { normalizeEmail, validEmail } from "@/lib/account";
-import { accountExists, readPlan, recordUsage, releaseAsk, reserveAsk } from "@/lib/plan";
+import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
+import { emailForSession, readPlan, recordUsage, releaseAsk, reserveAsk } from "@/lib/plan";
 
 function refuseCrossSite(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
@@ -94,10 +93,8 @@ export async function POST(request: Request) {
   }
 
   const locale = LOCALES.includes(body.locale as Locale) ? (body.locale as Locale) : "en";
-  const email = normalizeEmail(body.email ?? "");
-  if (!validEmail(email) || !(await accountExists(email))) {
-    return reply({ error: "Sign up to ask." }, 401);
-  }
+  const email = await emailForSession(sessionToken(request));
+  if (!email) return reply({ error: "Sign up to ask." }, 401);
 
   if (body.action === "translate") {
     const messages = readTranslateMessages(body.messages);

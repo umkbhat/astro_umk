@@ -1,8 +1,7 @@
-import { normalizeEmail, validEmail } from "@/lib/account";
 import { sql } from "@/lib/db";
-import { accountExists, activateWeek, PLAN_PRICE_PAISE } from "@/lib/plan";
+import { activateWeek, emailForSession, PLAN_PRICE_PAISE } from "@/lib/plan";
 import { createWeekOrder, paymentMatchesOrder, razorpayConfigured, validPaymentSignature } from "@/lib/razorpay";
-import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
+import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
@@ -37,10 +36,8 @@ export async function POST(request: Request) {
     return reply({ error: "Payment could not be started." }, 400);
   }
 
-  const email = normalizeEmail(body.email ?? "");
-  if (!validEmail(email) || !(await accountExists(email))) {
-    return reply({ error: "Sign up to pay." }, 401);
-  }
+  const email = await emailForSession(sessionToken(request));
+  if (!email) return reply({ error: "Sign up to pay." }, 401);
 
   if (body.action === "order") {
     if (!razorpayConfigured()) return reply({ error: "Payment is not connected yet." }, 503);

@@ -51,16 +51,23 @@ export async function paymentMatchesOrder(orderId: string, paymentId: string): P
     },
   });
   if (!response.ok) return false;
-  const payload = (await response.json()) as {
+  let payload = (await response.json()) as {
     order_id?: string;
     amount?: number;
     currency?: string;
     status?: string;
   };
-  return (
-    payload.order_id === orderId &&
-    payload.amount === PLAN_PRICE_PAISE &&
-    payload.currency === "INR" &&
-    (payload.status === "captured" || payload.status === "authorized")
-  );
+  if (payload.status === "authorized" && payload.order_id === orderId && payload.amount === PLAN_PRICE_PAISE) {
+    const captured = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount: PLAN_PRICE_PAISE, currency: "INR" }),
+    });
+    if (!captured.ok) return false;
+    payload = (await captured.json()) as typeof payload;
+  }
+  return payload.order_id === orderId && payload.amount === PLAN_PRICE_PAISE && payload.currency === "INR" && payload.status === "captured";
 }

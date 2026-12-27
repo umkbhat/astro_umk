@@ -211,11 +211,18 @@ export function HoroscopeApp() {
   useEffect(() => {
     if (!hydrated || !account) return;
     const timer = window.setTimeout(() => {
-      fetch("/api/plan", {
+      fetch("/api/account", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: account.email }),
+        body: JSON.stringify({ action: "check", email: account.email }),
       })
+        .then(() =>
+          fetch("/api/plan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }),
+        )
         .then(async (response) => {
           const payload = (await response.json()) as PlanStatus & { error?: string };
           if (response.ok && payload.email) setPlan(payload);
@@ -226,6 +233,11 @@ export function HoroscopeApp() {
   }, [account, hydrated]);
 
   function switchAccount() {
+    fetch("/api/account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "logout" }),
+    }).catch(() => undefined);
     localStorage.removeItem(ACCOUNT_KEY);
     localStorage.removeItem(PROFILE_KEY);
     localStorage.removeItem(CHAT_KEY);

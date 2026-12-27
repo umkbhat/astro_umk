@@ -79,6 +79,12 @@ async function ensurePlan(email: string): Promise<PlanRow> {
   return rows[0];
 }
 
+export async function emailForSession(token: string | null): Promise<string | null> {
+  if (!token) return null;
+  const rows = await sql<{ email: string }>("select email from account_sessions where token = $1", [token]);
+  return rows[0]?.email ?? null;
+}
+
 export async function accountExists(email: string): Promise<boolean> {
   const rows = await sql<{ email: string }>("select email from accounts where email = $1", [email]);
   return Boolean(rows[0]);
