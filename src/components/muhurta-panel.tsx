@@ -40,6 +40,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
   const [busy, setBusy] = useState(true);
   const [mailing, setMailing] = useState(false);
   const [mailNote, setMailNote] = useState<"" | "mailSent" | "mailUnavailable" | "mailFailed">("");
+  const [mailPlace, setMailPlace] = useState<"top" | "bottom" | "">("");
 
   useEffect(() => {
     let cancelled = false;
@@ -103,9 +104,10 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
     return lines.join("\n");
   }
 
-  async function emailMuhurta() {
+  async function emailMuhurta(place: "top" | "bottom") {
     if (mailing || busy) return;
     setMailing(true);
+    setMailPlace(place);
     setMailNote("");
     try {
       const response = await fetch("/api/mail", {
@@ -216,26 +218,6 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
         <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{eventLead(locale, event.id)}</p>
       </div>
 
-      <div className="no-print grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]"
-          onClick={() => window.print()}
-        >
-          {tx("printReading")}
-        </Button>
-        <Button
-          type="button"
-          className="h-11 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
-          disabled={mailing || busy}
-          onClick={() => void emailMuhurta()}
-        >
-          {mailing ? tx("mailSending") : tx("mailMuhurta")}
-        </Button>
-      </div>
-      {mailNote ? <p className="text-sm text-[#d9cbb8]">{tx(mailNote)}</p> : null}
-
       <article className="naksha-card rounded-3xl p-4">
         <p className="text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">
           {zonedDateLabel(date, place.timeZone, locale)}
@@ -276,6 +258,16 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       <div className="space-y-3">
         <h3 className="font-heading text-2xl">{tx("muhurtaWindowTitle")}</h3>
         <p className="text-sm text-[#d9cbb8]">{tx("listedByDate")}</p>
+        <MuhurtaShare
+          busy={busy}
+          mailing={mailing}
+          onPrint={() => window.print()}
+          onEmail={() => void emailMuhurta("top")}
+          printLabel={tx("downloadPdf")}
+          emailLabel={mailing && mailPlace === "top" ? tx("mailSending") : tx("sendEmail")}
+          lead={tx("muhurtaShareLead")}
+          note={mailPlace === "top" && mailNote ? tx(mailNote) : ""}
+        />
         {busy ? (
           <p className="naksha-card rounded-2xl p-4 text-sm leading-6 text-[#d9cbb8]">
             {tx("checkingDays", { event: eventTitle(locale, event.id) })}
@@ -311,6 +303,18 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
             </article>
           ))
         )}
+        {!busy ? (
+          <MuhurtaShare
+            busy={busy}
+            mailing={mailing}
+            onPrint={() => window.print()}
+            onEmail={() => void emailMuhurta("bottom")}
+            printLabel={tx("downloadPdf")}
+            emailLabel={mailing && mailPlace === "bottom" ? tx("mailSending") : tx("sendEmail")}
+            lead={tx("muhurtaShareAgain")}
+            note={mailPlace === "bottom" && mailNote ? tx(mailNote) : ""}
+          />
+        ) : null}
       </div>
 
       <p className="text-xs leading-5 text-[#cbbba8]">
@@ -323,6 +327,52 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
 function shiftDate(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function MuhurtaShare({
+  busy,
+  mailing,
+  onPrint,
+  onEmail,
+  printLabel,
+  emailLabel,
+  lead,
+  note,
+}: {
+  busy: boolean;
+  mailing: boolean;
+  onPrint: () => void;
+  onEmail: () => void;
+  printLabel: string;
+  emailLabel: string;
+  lead: string;
+  note: string;
+}) {
+  return (
+    <div className="no-print naksha-card rounded-2xl p-4">
+      <p className="text-sm leading-6 text-[#d9cbb8]">{lead}</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-12 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]"
+          disabled={busy}
+          onClick={onPrint}
+        >
+          {printLabel}
+        </Button>
+        <Button
+          type="button"
+          className="h-12 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+          disabled={mailing || busy}
+          onClick={onEmail}
+        >
+          {emailLabel}
+        </Button>
+      </div>
+      {note ? <p className="mt-2 text-sm text-[#d9cbb8]">{note}</p> : null}
+    </div>
+  );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
