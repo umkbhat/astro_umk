@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Chart } from "@/lib/jyotish/chart";
@@ -37,6 +38,8 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
   const [review, setReview] = useState<DayReview | null>(null);
   const [windows, setWindows] = useState<MuhurtaWindow[]>([]);
   const [busy, setBusy] = useState(true);
+  const [mailing, setMailing] = useState(false);
+  const [mailNote, setMailNote] = useState<"" | "mailSent" | "mailUnavailable" | "mailFailed">("");
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +70,60 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       window.clearTimeout(handle);
     };
   }, [chart, date, place, eventId, locale]);
+
+  function muhurtaText(): string {
+    const lines = [
+      `${eventTitle(locale, event.id)} · ${zonedDateLabel(date, place.timeZone, locale)}`,
+      tx("eventPlace", { place: cityLabel(locale, placeName) }),
+      "",
+      tx("panchangaSunrise"),
+    ];
+    if (review?.panchanga) {
+      lines.push(
+        `${tx("vara")}: ${varaLabel(locale, review.panchanga.vara)}`,
+        `${tx("tithi")}: ${pakshaLabel(locale, review.panchanga.paksha)} ${tithiLabel(locale, review.panchanga.tithi)}`,
+        `${tx("nakshatra")}: ${nakshatraName(locale, review.panchanga.nakshatra)} ${tx("pada", { n: review.panchanga.pada })}`,
+        `${tx("yoga")}: ${yogaLabel(locale, review.panchanga.yoga)}`,
+        `${tx("karana")}: ${karanaLabel(locale, review.panchanga.karana)}`,
+      );
+    }
+    for (const note of review?.notes ?? []) lines.push(note);
+    lines.push("", tx("muhurtaWindowTitle"));
+    if (windows.length === 0) lines.push(tx("noWindow", { event: eventTitle(locale, event.id) }));
+    for (const window of windows) {
+      lines.push(
+        `${zonedDateLabel(window.date, place.timeZone, locale)}: ${localClock(window.start, place.timeZone, locale)} – ${localClock(window.end, place.timeZone, locale)}`,
+        `${varaLabel(locale, window.panchanga.vara)} · ${nakshatraName(locale, window.panchanga.nakshatra)} · ${rashiName(locale, window.panchanga.lagnaSign)} ${tx("lagnaWord")}`,
+        ...window.reasons,
+        ...window.cautions,
+        "",
+      );
+    }
+    lines.push(tx("muhurtaDisclaimer"));
+    return lines.join("\n");
+  }
+
+  async function emailMuhurta() {
+    if (mailing || busy) return;
+    setMailing(true);
+    setMailNote("");
+    try {
+      const response = await fetch("/api/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: `${eventTitle(locale, event.id)} muhurta`,
+          answer: muhurtaText(),
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      setMailNote(response.ok ? "mailSent" : payload.error === "Email is not connected yet." ? "mailUnavailable" : "mailFailed");
+    } catch {
+      setMailNote("mailFailed");
+    } finally {
+      setMailing(false);
+    }
+  }
 
   function chooseCity(name: string) {
     if (name === chart.input.placeName) {
@@ -138,6 +195,47 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
         </div>
       </div>
 
+      <div>
+        <p className="mb-2 text-sm text-[#d9cbb8]">{tx("event")}</p>
+        <div className="flex flex-wrap gap-2">
+          {MUHURTA_EVENTS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setEventId(item.id)}
+              className={`min-h-11 rounded-full px-3.5 py-2 text-sm ${
+                eventId === item.id
+                  ? "bg-[#d4b483] text-[#1a1424]"
+                  : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
+              }`}
+            >
+              {eventTitle(locale, item.id)}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{eventLead(locale, event.id)}</p>
+      </div>
+
+      <div className="no-print grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]"
+          onClick={() => window.print()}
+        >
+          {tx("printReading")}
+        </Button>
+        <Button
+          type="button"
+          className="h-11 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+          disabled={mailing || busy}
+          onClick={() => void emailMuhurta()}
+        >
+          {mailing ? tx("mailSending") : tx("mailMuhurta")}
+        </Button>
+      </div>
+      {mailNote ? <p className="text-sm text-[#d9cbb8]">{tx(mailNote)}</p> : null}
+
       <article className="naksha-card rounded-3xl p-4">
         <p className="text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">
           {zonedDateLabel(date, place.timeZone, locale)}
@@ -174,27 +272,6 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
           ))}
         </div>
       </article>
-
-      <div>
-        <p className="mb-2 text-sm text-[#d9cbb8]">{tx("event")}</p>
-        <div className="flex flex-wrap gap-2">
-          {MUHURTA_EVENTS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setEventId(item.id)}
-              className={`min-h-11 rounded-full px-3.5 py-2 text-sm ${
-                eventId === item.id
-                  ? "bg-[#d4b483] text-[#1a1424]"
-                  : "border border-[#d4b483]/40 bg-[#1a1424] text-[#f7f1e8]"
-              }`}
-            >
-              {eventTitle(locale, item.id)}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{eventLead(locale, event.id)}</p>
-      </div>
 
       <div className="space-y-3">
         <h3 className="font-heading text-2xl">{tx("muhurtaWindowTitle")}</h3>
