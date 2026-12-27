@@ -24,6 +24,7 @@ import { useLocale } from "@/components/locale-provider";
 import { SignupForm } from "@/components/signup-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Account } from "@/lib/account";
 import type { PlanStatus } from "@/lib/plan-status";
@@ -426,6 +427,7 @@ export function HoroscopeApp() {
                 })
                 .finally(() => setPaying(false));
             }}
+            onPlan={setPlan}
           />
         ) : null}
 
@@ -481,6 +483,7 @@ function ChartBody({
   plan,
   paying,
   onPay,
+  onPlan,
 }: {
   chart: Chart;
   tab: Tab;
@@ -496,11 +499,137 @@ function ChartBody({
   plan: PlanStatus | null;
   paying: boolean;
   onPay: () => void;
+  onPlan: (plan: PlanStatus) => void;
 }) {
   const { locale, tx } = useLocale();
   const reading = buildReading(chart, new Date(), locale);
   const transits = currentTransits(chart, new Date(), locale);
   const [topic, setTopic] = useState("marriage");
+  const [mailingId, setMailingId] = useState("");
+  const [mailNote, setMailNote] = useState<"" | "mailSent" | "mailUnavailable" | "mailFailed">("");
+  const [qrImage, setQrImage] = useState("");
+  const [qrId, setQrId] = useState("");
+  const [qrNote, setQrNote] = useState("");
+  const [utr, setUtr] = useState("");
+  const [ownerCode, setOwnerCode] = useState("");
+  const [ownerNote, setOwnerNote] = useState("");
+  const [checkingPay, setCheckingPay] = useState(false);
+
+  useEffect(() => {
+    if (!qrId || plan?.paid) return;
+    const timer = window.setInterval(() => {
+      fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "qr-status", qrId }),
+      })
+        .then(async (response) => {
+          const body = (await response.json()) as PlanStatus & { paid?: boolean; error?: string };
+          if (body.email && body.paid) {
+            onPlan(body);
+            setQrId("");
+            setQrImage("");
+            setQrNote("");
+          } else if (body.error && response.status === 400) {
+            setQrNote(body.error);
+          }
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [qrId, plan?.paid, onPlan]);
+
+  async function startQr() {
+    setCheckingPay(true);
+    setQrNote("");
+    try {
+      const response = await fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "qr" }),
+      });
+      const body = (await response.json()) as { qrId?: string; imageUrl?: string; error?: string };
+      if (!response.ok || !body.qrId || !body.imageUrl) {
+        setQrNote(body.error || tx("planQrFailed"));
+        return;
+      }
+      setQrId(body.qrId);
+      setQrImage(body.imageUrl);
+    } catch {
+      setQrNote(tx("planQrFailed"));
+    } finally {
+      setCheckingPay(false);
+    }
+  }
+
+  async function claimUtr() {
+    setCheckingPay(true);
+    setQrNote("");
+    try {
+      const response = await fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "claim", reference: utr }),
+      });
+      const body = (await response.json()) as PlanStatus & { error?: string };
+      if (!response.ok || !body.email) {
+        setQrNote(body.error || tx("planPayFailed"));
+        return;
+      }
+      onPlan(body);
+      setUtr("");
+    } catch {
+      setQrNote(tx("planPayFailed"));
+    } finally {
+      setCheckingPay(false);
+    }
+  }
+
+  async function ownerAction(action: "send" | "verify") {
+    setCheckingPay(true);
+    setOwnerNote("");
+    try {
+      const response = await fetch("/api/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action === "verify" ? { action, code: ownerCode } : { action }),
+      });
+      const body = (await response.json()) as PlanStatus & { sent?: boolean; error?: string };
+      if (action === "send") {
+        setOwnerNote(response.ok ? tx("planOwnerSent") : body.error || tx("planOwnerFailed"));
+        return;
+      }
+      if (!response.ok || !body.email) {
+        setOwnerNote(body.error || tx("planOwnerFailed"));
+        return;
+      }
+      onPlan(body);
+      setOwnerCode("");
+    } catch {
+      setOwnerNote(tx("planOwnerFailed"));
+    } finally {
+      setCheckingPay(false);
+    }
+  }
+
+  async function emailReading(messageId: string, question: string, answer: string) {
+    if (mailingId) return;
+    setMailingId(messageId);
+    setMailNote("");
+    try {
+      const response = await fetch("/api/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, answer }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      setMailNote(response.ok ? "mailSent" : payload.error === "Email is not connected yet." ? "mailUnavailable" : "mailFailed");
+    } catch {
+      setMailNote("mailFailed");
+    } finally {
+      setMailingId("");
+    }
+  }
 
   if (tab === "muhurta") {
     return <MuhurtaPanel chart={chart} />;
@@ -646,28 +775,97 @@ function ChartBody({
           {plan ? (
             <div className="mt-2 space-y-2">
               <p className="text-xs leading-5 text-[#d9cbb8]">
-                {plan.paid && plan.expiresAt
-                  ? tx("planActive", { date: new Date(plan.expiresAt).toLocaleDateString(locale) })
-                  : plan.freeLeft > 0
-                    ? tx("planFreeLeft")
-                    : plan.reason === "limit"
-                      ? tx("planLimit")
-                      : tx("planFreeUsed")}
+                {plan.owner
+                  ? tx("planOwner")
+                  : plan.ownerPending
+                    ? tx("planOwnerPending")
+                    : plan.paid && plan.expiresAt
+                      ? tx("planActive", { date: new Date(plan.expiresAt).toLocaleDateString(locale) })
+                      : plan.freeLeft > 0
+                        ? tx("planFreeLeft")
+                        : plan.reason === "limit"
+                          ? tx("planLimit")
+                          : tx("planFreeUsed")}
               </p>
-              {plan.paid ? (
+              {plan.paid && !plan.owner ? (
                 <p className="text-xs text-[#cbbba8]">
                   {tx("planUsage", { used: plan.tokensUsed, limit: plan.tokenLimit, cost: plan.costInr })}
                 </p>
               ) : null}
-              {!plan.paid || plan.reason === "limit" ? (
-                <Button
-                  type="button"
-                  className="h-10 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
-                  disabled={paying}
-                  onClick={onPay}
-                >
-                  {paying ? tx("planPaying") : tx("planPay")}
-                </Button>
+              {plan.ownerPending ? (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    className="h-10 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+                    disabled={checkingPay}
+                    onClick={() => ownerAction("send")}
+                  >
+                    {tx("planOwnerSend")}
+                  </Button>
+                  <Input
+                    value={ownerCode}
+                    onChange={(event) => setOwnerCode(event.target.value)}
+                    inputMode="numeric"
+                    placeholder={tx("planOwnerCode")}
+                    className="h-10 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 border-[#d4b483]/40 bg-transparent text-[#f4efe6]"
+                    disabled={checkingPay}
+                    onClick={() => ownerAction("verify")}
+                  >
+                    {tx("planOwnerVerify")}
+                  </Button>
+                  {ownerNote ? <p className="text-xs text-[#d9cbb8]">{ownerNote}</p> : null}
+                </div>
+              ) : null}
+              {!plan.owner && (!plan.paid || plan.reason === "limit") ? (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    className="h-10 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+                    disabled={paying}
+                    onClick={onPay}
+                  >
+                    {paying ? tx("planPaying") : tx("planPay")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 border-[#d4b483]/40 bg-transparent text-[#f4efe6]"
+                    disabled={checkingPay}
+                    onClick={startQr}
+                  >
+                    {tx("planQr")}
+                  </Button>
+                  {qrImage ? (
+                    <div className="space-y-2">
+                      <p className="text-xs leading-5 text-[#d9cbb8]">{tx("planQrWait")}</p>
+                      {/* Razorpay hosts this QR image. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={qrImage} alt={tx("planQr")} className="mx-auto h-48 w-48 rounded-xl bg-white p-2" />
+                    </div>
+                  ) : null}
+                  <p className="text-xs leading-5 text-[#cbbba8]">{tx("planUtrHint")}</p>
+                  <Input
+                    value={utr}
+                    onChange={(event) => setUtr(event.target.value)}
+                    placeholder={tx("planUtr")}
+                    className="h-10 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 border-[#d4b483]/40 bg-transparent text-[#f4efe6]"
+                    disabled={checkingPay || !utr.trim()}
+                    onClick={claimUtr}
+                  >
+                    {tx("planUtrCheck")}
+                  </Button>
+                  {qrNote ? <p className="text-xs text-[#f0b4a8]">{qrNote}</p> : null}
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -678,7 +876,7 @@ function ChartBody({
               {tx("chatEmpty")}
             </div>
           ) : null}
-          {messages.map((message) => (
+          {messages.map((message, index) => (
             <article
               key={message.id}
               className={`whitespace-pre-wrap rounded-2xl px-3 py-2.5 text-sm leading-6 ${
@@ -688,6 +886,19 @@ function ChartBody({
               }`}
             >
               {message.text}
+              {message.role === "guide" ? (
+                <button
+                  type="button"
+                  className="mt-2 rounded-full border border-[#d4b483]/40 px-3 py-1 text-xs text-[#d4b483]"
+                  disabled={Boolean(mailingId)}
+                  onClick={() => {
+                    const previous = messages[index - 1];
+                    emailReading(message.id, previous?.role === "user" ? previous.text : message.text, message.text);
+                  }}
+                >
+                  {mailingId === message.id ? tx("mailSending") : tx("mailReading")}
+                </button>
+              ) : null}
               {message.role === "guide" && message.usage ? (
                 <p className="mt-2 text-xs text-[#cbbba8]">
                   {tx("chatTokens", {
@@ -703,6 +914,7 @@ function ChartBody({
               ) : null}
             </article>
           ))}
+          {mailNote ? <p className="text-xs text-[#d9cbb8]">{tx(mailNote)}</p> : null}
           {asking ? (
             <p className="naksha-card mr-4 rounded-2xl px-3 py-2.5 text-sm text-[#d9cbb8]">
               {tx(translating ? "chatTranslating" : "chatThinking")}

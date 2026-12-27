@@ -1,6 +1,14 @@
 import { sql } from "@/lib/db";
-import { activateWeek, emailForSession, PLAN_PRICE_PAISE } from "@/lib/plan";
-import { createWeekOrder, paymentMatchesOrder, razorpayConfigured, validPaymentSignature } from "@/lib/razorpay";
+import { activateCapturedPayment, activateWeek, emailForSession, PLAN_PRICE_PAISE } from "@/lib/plan";
+import {
+  createWeekOrder,
+  createWeekQr,
+  findPaymentByReference,
+  findQrPayment,
+  paymentMatchesOrder,
+  razorpayConfigured,
+  validPaymentSignature,
+} from "@/lib/razorpay";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
@@ -29,6 +37,8 @@ export async function POST(request: Request) {
     orderId?: string;
     paymentId?: string;
     signature?: string;
+    qrId?: string;
+    reference?: string;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -70,6 +80,55 @@ export async function POST(request: Request) {
       return reply(await activateWeek(email, orderId, paymentId));
     } catch {
       return reply({ error: "Payment could not be completed." }, 400);
+    }
+  }
+
+  if (body.action === "qr") {
+    if (!razorpayConfigured()) return reply({ error: "Payment is not connected yet." }, 503);
+    try {
+      const qr = await createWeekQr(email);
+      await sql("insert into chat_qr_codes (qr_id, email) values ($1, $2)", [qr.qrId, email]);
+      return reply(qr);
+    } catch {
+      return reply({ error: "QR payment could not be started. Use the pay button, or enter the UPI reference after you pay." }, 502);
+    }
+  }
+
+  if (body.action === "qr-status") {
+    const qrId = (body.qrId ?? "").trim();
+    if (!razorpayConfigured()) return reply({ error: "Payment is not connected yet." }, 503);
+    if (!/^qr_[A-Za-z0-9]+$/.test(qrId)) return reply({ error: "Payment could not be completed." }, 400);
+    const owned = await sql<{ email: string }>("select email from chat_qr_codes where qr_id = $1", [qrId]);
+    if (!owned[0] || owned[0].email !== email) return reply({ error: "Payment could not be completed." }, 400);
+    const check = await findQrPayment(qrId);
+    if (!check.ok) {
+      if (check.reason === "amount") return reply({ error: "This payment was not ₹99. The week was not started." }, 400);
+      return reply({ paid: false });
+    }
+    try {
+      return reply(await activateCapturedPayment(email, check.paymentId));
+    } catch {
+      return reply({ error: "Payment could not be completed." }, 400);
+    }
+  }
+
+  if (body.action === "claim") {
+    const reference = (body.reference ?? "").trim();
+    if (!razorpayConfigured()) return reply({ error: "Payment is not connected yet." }, 503);
+    if (!reference) return reply({ error: "Enter the UPI reference from the payment." }, 400);
+    const check = await findPaymentByReference(reference);
+    if (!check.ok) {
+      if (check.reason === "amount") return reply({ error: "This payment was not ₹99. The week was not started." }, 400);
+      if (check.reason === "unpaid") return reply({ error: "Razorpay has not captured this payment yet." }, 400);
+      return reply({ error: "No ₹99 payment matched that reference." }, 400);
+    }
+    try {
+      return reply(await activateCapturedPayment(email, check.paymentId));
+    } catch (error) {
+      const message = error instanceof Error && error.message.includes("already used")
+        ? "This payment is already used."
+        : "Payment could not be completed.";
+      return reply({ error: message }, 400);
     }
   }
 

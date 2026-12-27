@@ -15,6 +15,8 @@ const COST_LIMIT_USD = COST_LIMIT_INR / INR_PER_USD;
 const INPUT_USD = 1.25 / 1_000_000;
 const OUTPUT_USD = 2.5 / 1_000_000;
 
+const OWNER_EMAIL = "umkbhat@gmail.com";
+
 type PlanRow = {
   email: string;
   free_used: number;
@@ -22,7 +24,12 @@ type PlanRow = {
   tokens_used: number;
   cost_usd: string | number;
   reserved: number;
+  owner_verified_at: string | Date | null;
 };
+
+export function isOwnerEmail(email: string): boolean {
+  return email.trim().toLowerCase() === OWNER_EMAIL;
+}
 
 export function billedOutput(usage: TokenUsage): number {
   return usage.reasoning > usage.output ? usage.output + usage.reasoning : usage.output;
@@ -47,31 +54,38 @@ function paidNow(row: PlanRow, now = new Date()): boolean {
   return end !== null && end.getTime() > now.getTime();
 }
 
+function ownerReady(row: PlanRow): boolean {
+  return isOwnerEmail(row.email) && row.owner_verified_at !== null;
+}
+
 function toStatus(row: PlanRow): PlanStatus {
-  const paid = paidNow(row);
+  const owner = ownerReady(row);
+  const paid = owner || paidNow(row);
   const costInr = Number(row.cost_usd) * INR_PER_USD;
   const underCap = row.tokens_used < TOKEN_LIMIT && Number(row.cost_usd) < COST_LIMIT_USD;
   const freeLeft = Math.max(0, FREE_QUESTIONS - row.free_used);
-  const canAsk = paid ? underCap : freeLeft > 0;
+  const canAsk = owner ? true : paid ? underCap : freeLeft > 0;
   return {
     email: row.email,
     paid,
     freeLeft: paid ? 0 : freeLeft,
-    expiresAt: paid ? expiresAt(row.plan_expires_at)?.toISOString() ?? null : null,
+    expiresAt: owner ? null : paid ? expiresAt(row.plan_expires_at)?.toISOString() ?? null : null,
     tokensUsed: paid ? row.tokens_used : 0,
     tokenLimit: TOKEN_LIMIT,
     costInr: paid ? Math.round(costInr * 100) / 100 : 0,
     costLimitInr: COST_LIMIT_INR,
     canAsk,
-    canTranslate: paid && underCap,
+    canTranslate: owner || (paid && underCap),
     reason: canAsk ? "ok" : paid ? "limit" : "pay",
+    owner,
+    ownerPending: isOwnerEmail(row.email) && !owner,
   };
 }
 
 async function ensurePlan(email: string): Promise<PlanRow> {
   await sql("insert into chat_plans (email) values ($1) on conflict (email) do nothing", [email]);
   const rows = await sql<PlanRow>(
-    `select email, free_used, plan_expires_at, tokens_used, cost_usd, reserved
+    `select email, free_used, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at
      from chat_plans where email = $1`,
     [email],
   );
@@ -102,7 +116,8 @@ export async function reserveAsk(email: string, kind: "ask" | "translate"): Prom
      where email = $1
        and (reserved = 0 or updated_at < now() - interval '2 minutes')
        and (
-         (
+         (owner_verified_at is not null and email = $6)
+         or (
            $2 = 'ask'
            and (
              (plan_expires_at > now() and tokens_used < $3 and cost_usd < $4)
@@ -116,8 +131,8 @@ export async function reserveAsk(email: string, kind: "ask" | "translate"): Prom
            and cost_usd < $4
          )
        )
-     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved`,
-    [email, kind, TOKEN_LIMIT, COST_LIMIT_USD, FREE_QUESTIONS],
+     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
+    [email, kind, TOKEN_LIMIT, COST_LIMIT_USD, FREE_QUESTIONS, OWNER_EMAIL],
   );
   return rows[0] ? toStatus(rows[0]) : null;
 }
@@ -140,16 +155,31 @@ export async function recordUsage(email: string, kind: "ask" | "translate", usag
     `update chat_plans
      set reserved = 0,
          free_used = case
-           when $2 = 'ask' and (plan_expires_at is null or plan_expires_at <= now()) then free_used + 1
+           when $2 = 'ask'
+             and owner_verified_at is null
+             and (plan_expires_at is null or plan_expires_at <= now())
+           then free_used + 1
            else free_used
          end,
-         tokens_used = case when plan_expires_at > now() then tokens_used + $3 else tokens_used end,
-         input_tokens = case when plan_expires_at > now() then input_tokens + $4 else input_tokens end,
-         output_tokens = case when plan_expires_at > now() then output_tokens + $5 else output_tokens end,
-         cost_usd = case when plan_expires_at > now() then cost_usd + $6 else cost_usd end,
+         tokens_used = case
+           when owner_verified_at is not null or plan_expires_at > now() then tokens_used + $3
+           else tokens_used
+         end,
+         input_tokens = case
+           when owner_verified_at is not null or plan_expires_at > now() then input_tokens + $4
+           else input_tokens
+         end,
+         output_tokens = case
+           when owner_verified_at is not null or plan_expires_at > now() then output_tokens + $5
+           else output_tokens
+         end,
+         cost_usd = case
+           when owner_verified_at is not null or plan_expires_at > now() then cost_usd + $6
+           else cost_usd
+         end,
          updated_at = now()
      where email = $1
-     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved`,
+     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
     [email, kind, total, usage.input, output, cost],
   );
   if (!rows[0]) throw new Error("Could not save token use.");
@@ -185,5 +215,55 @@ export async function activateWeek(email: string, orderId: string, paymentId: st
       [email, String(PLAN_DAYS)],
     );
   }
+  return readPlan(email);
+}
+
+export async function activateCapturedPayment(email: string, paymentId: string): Promise<PlanStatus> {
+  const used = await sql<{ email: string; status: string }>(
+    "select email, status from chat_payments where payment_id = $1",
+    [paymentId],
+  );
+  if (used[0] && used[0].email !== email) throw new Error("This payment is already used.");
+  if (used[0]?.status === "paid") return readPlan(email);
+
+  const orderId = `qr_${paymentId}`;
+  await sql(
+    `insert into chat_payments (order_id, email, amount_paise, status)
+     values ($1, $2, $3, 'created')
+     on conflict (order_id) do nothing`,
+    [orderId, email, PLAN_PRICE_PAISE],
+  );
+  return activateWeek(email, orderId, paymentId);
+}
+
+export async function saveOwnerCode(email: string, codeHash: string): Promise<void> {
+  if (!isOwnerEmail(email)) throw new Error("Owner access is not available.");
+  await ensurePlan(email);
+  await sql(
+    `update chat_plans
+     set owner_code_hash = $2,
+         owner_code_expires_at = now() + interval '10 minutes',
+         updated_at = now()
+     where email = $1`,
+    [email, codeHash],
+  );
+}
+
+export async function verifyOwnerCode(email: string, codeHash: string): Promise<PlanStatus> {
+  if (!isOwnerEmail(email)) throw new Error("Owner access is not available.");
+  await ensurePlan(email);
+  const rows = await sql<{ email: string }>(
+    `update chat_plans
+     set owner_verified_at = now(),
+         owner_code_hash = null,
+         owner_code_expires_at = null,
+         updated_at = now()
+     where email = $1
+       and owner_code_hash = $2
+       and owner_code_expires_at > now()
+     returning email`,
+    [email, codeHash],
+  );
+  if (!rows[0]) throw new Error("That code did not match.");
   return readPlan(email);
 }

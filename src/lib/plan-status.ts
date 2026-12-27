@@ -10,4 +10,6 @@ export type PlanStatus = {
   canAsk: boolean;
   canTranslate: boolean;
   reason: "ok" | "pay" | "limit";
+  owner: boolean;
+  ownerPending: boolean;
 };
