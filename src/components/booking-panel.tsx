@@ -17,9 +17,6 @@ export type BookingView = {
   phone: string;
   note: string;
   status: string;
-  priest_name: string | null;
-  priest_phone: string | null;
-  priest_shared_at: string | null;
   amount_inr: number | null;
   due_status: string | null;
 };
@@ -154,11 +151,6 @@ export function MyBookings() {
           <p className="text-[#d9cbb8]">
             {booking.place_name} · {booking.status}
           </p>
-          {booking.priest_shared_at && booking.priest_name ? (
-            <p>
-              {tx("bookingPriestShared", { name: booking.priest_name, phone: booking.priest_phone ?? "" })}
-            </p>
-          ) : null}
         </article>
       ))}
     </div>
@@ -168,8 +160,6 @@ export function MyBookings() {
 export function OwnerBookings() {
   const { tx } = useLocale();
   const [bookings, setBookings] = useState<BookingView[]>([]);
-  const [priestName, setPriestName] = useState("");
-  const [priestPhone, setPriestPhone] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
 
@@ -215,8 +205,6 @@ export function OwnerBookings() {
           <p>{booking.status}</p>
           {booking.status === "requested" ? (
             <div className="space-y-2">
-              <Input value={priestName} onChange={(event) => setPriestName(event.target.value)} placeholder={tx("bookingPriest")} className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]" />
-              <Input value={priestPhone} onChange={(event) => setPriestPhone(event.target.value)} placeholder={tx("bookingPriestPhone")} className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]" />
               <Input value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={tx("bookingDue")} className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]" />
               <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tx("bookingOwnerNote")} className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]" />
               <div className="flex gap-2">
@@ -227,8 +215,6 @@ export function OwnerBookings() {
                     void act({
                       action: "confirm",
                       id: booking.id,
-                      priestName,
-                      priestPhone,
                       amountInr: Number(amount),
                       ownerNote: note,
                     })
@@ -241,21 +227,6 @@ export function OwnerBookings() {
                 </Button>
               </div>
             </div>
-          ) : null}
-          {booking.status === "confirmed" && booking.priest_name ? (
-            <p className="text-[#d9cbb8]">
-              {booking.priest_name} · {booking.priest_phone}
-              {booking.priest_shared_at ? ` · ${tx("bookingShared")}` : ""}
-            </p>
-          ) : null}
-          {booking.status === "confirmed" && !booking.priest_shared_at ? (
-            <Button
-              type="button"
-              className="h-11 w-full bg-[#d4b483] text-[#1a1424]"
-              onClick={() => void act({ action: "share", id: booking.id })}
-            >
-              {tx("bookingShare")}
-            </Button>
           ) : null}
           {booking.status === "confirmed" ? (
             <div className="flex gap-2">

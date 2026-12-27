@@ -1,6 +1,6 @@
 import { emailForSession, ownerInbox, ownerVerified, readPlan } from "@/lib/plan";
 import { sql } from "@/lib/db";
-import { mailConfigured, sendBookingReceipt, sendBookingRequest, sendPriestDetails, type BookingMail } from "@/lib/mail";
+import { mailConfigured, sendBookingReceipt, sendBookingRequest, type BookingMail } from "@/lib/mail";
 import { MUHURTA_EVENTS } from "@/lib/jyotish/muhurta";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
@@ -19,9 +19,6 @@ type BookingRow = {
   phone: string;
   note: string;
   status: string;
-  priest_name: string | null;
-  priest_phone: string | null;
-  priest_shared_at: string | Date | null;
   owner_note: string | null;
   created_at: string | Date;
   amount_inr: number | null;
@@ -61,10 +58,13 @@ function mailDetails(row: BookingRow): BookingMail {
   };
 }
 
+const BOOKING_COLUMNS = `b.id, b.email, b.account_name, b.kundli_name, b.event_id, b.event_title, b.event_date,
+  b.window_label, b.place_name, b.phone, b.note, b.status, b.owner_note, b.created_at`;
+
 async function listBookings(email: string, owner: boolean): Promise<BookingRow[]> {
   if (owner) {
     return sql<BookingRow>(
-      `select b.*, d.id as due_id, d.amount_inr, d.status as due_status
+      `select ${BOOKING_COLUMNS}, d.id as due_id, d.amount_inr, d.status as due_status
        from booking_requests b
        left join priest_dues d on d.booking_id = b.id
        order by b.created_at desc
@@ -72,7 +72,7 @@ async function listBookings(email: string, owner: boolean): Promise<BookingRow[]
     );
   }
   const rows = await sql<BookingRow>(
-    `select b.*, d.id as due_id, d.amount_inr, d.status as due_status
+    `select ${BOOKING_COLUMNS}, d.id as due_id, d.amount_inr, d.status as due_status
      from booking_requests b
      left join priest_dues d on d.booking_id = b.id
      where b.email = $1
@@ -82,8 +82,6 @@ async function listBookings(email: string, owner: boolean): Promise<BookingRow[]
   );
   return rows.map((row) => ({
     ...row,
-    priest_name: row.priest_shared_at ? row.priest_name : null,
-    priest_phone: row.priest_shared_at ? row.priest_phone : null,
     amount_inr: null,
     due_status: null,
     due_id: null,
@@ -116,8 +114,6 @@ export async function POST(request: Request) {
     phone?: string;
     note?: string;
     id?: string;
-    priestName?: string;
-    priestPhone?: string;
     amountInr?: number;
     ownerNote?: string;
     status?: string;
@@ -154,7 +150,7 @@ export async function POST(request: Request) {
       `insert into booking_requests
         (id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       returning *, null::text as due_id, null::int as amount_inr, null::text as due_status`,
+       returning id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, status, owner_note, created_at, null::text as due_id, null::int as amount_inr, null::text as due_status`,
       [id, email, account[0].name, kundliName, event.id, event.title, eventDate, windowLabel, placeName, phone, note],
     );
     const row = rows[0];
@@ -182,25 +178,23 @@ export async function POST(request: Request) {
   if (!id) return reply({ error: "Choose a booking." }, 400);
 
   if (body.action === "confirm") {
-    const priestName = clean(body.priestName, 80);
-    const priestPhone = clean(body.priestPhone, 20);
     const amount = Number(body.amountInr);
     const ownerNote = clean(body.ownerNote, 400);
-    if (!priestName || !validPhone(priestPhone) || !Number.isInteger(amount) || amount < 0 || amount > 100000) {
-      return reply({ error: "Enter the priest, phone, and amount due." }, 400);
+    if (!Number.isInteger(amount) || amount < 0 || amount > 100000) {
+      return reply({ error: "Enter the amount due." }, 400);
     }
     const updated = await sql<BookingRow>(
       `update booking_requests
-       set status = 'confirmed', priest_name = $2, priest_phone = $3, owner_note = $4, updated_at = now()
+       set status = 'confirmed', owner_note = $2, updated_at = now()
        where id = $1 and status = 'requested'
        returning *, null::text as due_id, null::int as amount_inr, null::text as due_status`,
-      [id, priestName, priestPhone, ownerNote],
+      [id, ownerNote],
     );
     if (!updated[0]) return reply({ error: "This booking is no longer waiting." }, 409);
     await sql(
       `insert into priest_dues (id, booking_id, priest_name, amount_inr)
        values ($1, $2, $3, $4)`,
-      [crypto.randomUUID(), id, priestName, amount],
+      [crypto.randomUUID(), id, "", amount],
     );
     return reply({ bookings: await listBookings(email, true), owner: true });
   }
@@ -215,34 +209,6 @@ export async function POST(request: Request) {
     );
     if (!updated[0]) return reply({ error: "This booking is no longer waiting." }, 409);
     return reply({ bookings: await listBookings(email, true), owner: true });
-  }
-
-  if (body.action === "share") {
-    const rows = await sql<BookingRow>(
-      `select b.*, null::text as due_id, null::int as amount_inr, null::text as due_status
-       from booking_requests b
-       where b.id = $1 and b.status = 'confirmed'`,
-      [id],
-    );
-    const row = rows[0];
-    if (!row?.priest_name || !row.priest_phone) {
-      return reply({ error: "Confirm the priest before sharing their details." }, 409);
-    }
-    let mailed = false;
-    if (mailConfigured()) {
-      try {
-        await sendPriestDetails(row.email, {
-          ...mailDetails(row),
-          priestName: row.priest_name,
-          priestPhone: row.priest_phone,
-        });
-        mailed = true;
-      } catch {
-        return reply({ error: "Could not email the priest details. Try again." }, 502);
-      }
-    }
-    await sql("update booking_requests set priest_shared_at = now(), updated_at = now() where id = $1", [id]);
-    return reply({ bookings: await listBookings(email, true), owner: true, mailed });
   }
 
   if (body.action === "received") {
