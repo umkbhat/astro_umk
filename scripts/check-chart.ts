@@ -62,7 +62,7 @@ const windows = findMuhurtas(
   "marriage",
   { latitude: 28.6139, longitude: 77.209, timeZone: "Asia/Kolkata" },
   "2026-12-26",
-  45,
+  120,
 );
 assert(windows.every((item) => item.panchanga.karana !== "Vishti"), "Vishti window was kept");
 assert(windows.every((item) => item.tara.favourable), "Unfavourable tara was kept");

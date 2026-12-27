@@ -26,6 +26,7 @@ import { nakshatraName, rashiName } from "@/lib/i18n/terms";
 import { INDIAN_PLACES } from "@/lib/places";
 
 const QUICK_CITIES = ["New Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Mysuru", "Pune"];
+const MUHURTA_DAYS = 120;
 
 export function MuhurtaPanel({ chart }: { chart: Chart }) {
   const { locale, tx } = useLocale();
@@ -55,10 +56,10 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       const scan = () => {
         if (cancelled) return;
         const batchStart = shiftDate(date, offset);
-        found.push(...findMuhurtas(chart, eventId, place, batchStart, Math.min(5, 45 - offset), locale));
+        found.push(...findMuhurtas(chart, eventId, place, batchStart, Math.min(5, MUHURTA_DAYS - offset), locale));
         offset += 5;
         setWindows([...found].sort((a, b) => a.start.getTime() - b.start.getTime()).slice(0, 8));
-        if (offset < 45) {
+        if (offset < MUHURTA_DAYS) {
           window.setTimeout(scan, 0);
           return;
         }
