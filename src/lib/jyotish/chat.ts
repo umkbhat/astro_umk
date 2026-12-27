@@ -21,6 +21,7 @@ export type ChatMessage = {
   text: string;
   usage?: ChatUsage;
   source?: "grok" | "chart";
+  facts?: string[];
 };
 
 export function chatSuggestions(locale: Locale = "en"): string[] {

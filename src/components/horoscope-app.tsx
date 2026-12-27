@@ -16,7 +16,9 @@ import {
   Activity,
 } from "lucide-react";
 import { BirthForm } from "@/components/birth-form";
+import { InsightPanels } from "@/components/insight-panels";
 import { MuhurtaPanel } from "@/components/muhurta-panel";
+import { BirthSky } from "@/components/birth-sky";
 import { KundliChart } from "@/components/kundli-chart";
 import { ChartFlow, JourneyIntro } from "@/components/reading-flow";
 import { LanguagePicker } from "@/components/language-picker";
@@ -32,6 +34,7 @@ import type { PlanStatus } from "@/lib/plan-status";
 import { chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
 import { buildChart, type BirthInput, type Chart } from "@/lib/jyotish/chart";
 import { formatPeriodDate } from "@/lib/jyotish/dasha";
+import { currentPratyantar, pratyantars } from "@/lib/jyotish/insights";
 import { phrase } from "@/lib/i18n/phrases";
 import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "@/lib/i18n/panchang";
 import { grahaName, nakshatraName, rashiName } from "@/lib/i18n/terms";
@@ -368,6 +371,7 @@ export function HoroscopeApp() {
       });
       const payload = (await response.json()) as {
         text?: string;
+        facts?: string[];
         error?: string;
         usage?: ChatMessage["usage"];
         source?: ChatMessage["source"];
@@ -383,6 +387,7 @@ export function HoroscopeApp() {
           text,
           usage: payload.usage,
           source: payload.source,
+          facts: payload.facts,
         },
       ];
       setMessages(next);
@@ -821,6 +826,7 @@ function ChartBody({
     return (
       <section className="space-y-4">
         <TodayCard chart={chart} />
+        <InsightPanels chart={chart} paid={Boolean(plan?.paid)} />
         {plan?.paid && plan.expiresAt ? (
           <p className="text-sm text-[#d9cbb8]">{tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })}</p>
         ) : null}
@@ -1098,6 +1104,14 @@ function ChartBody({
               }`}
             >
               {message.text}
+              {message.role === "guide" && message.facts?.length ? (
+                <div className="mt-2 space-y-1 text-xs leading-5 text-[#d9cbb8]">
+                  <p className="text-[#d4b483]">{tx("chartFacts")}</p>
+                  {message.facts.map((fact) => (
+                    <p key={fact}>{fact}</p>
+                  ))}
+                </div>
+              ) : null}
               {message.role === "guide" ? (
                 <button
                   type="button"
@@ -1256,12 +1270,35 @@ function ChartBody({
                   </p>
                   {active ? (
                     <ul className="mt-2 space-y-1 text-xs text-[#d9cbb8]">
-                      {period.antardashas.map((antar) => (
-                        <li key={`${antar.lord}-${antar.start.toISOString()}`}>
-                          {grahaName(locale, antar.lord)}: {formatPeriodDate(antar.start, locale)} – {formatPeriodDate(antar.end, locale)}
-                        </li>
-                      ))}
+                      {period.antardashas.map((antar) => {
+                        const current =
+                          chart.currentDasha.antar?.lord === antar.lord &&
+                          chart.currentDasha.antar.start.getTime() === antar.start.getTime();
+                        return (
+                          <li key={`${antar.lord}-${antar.start.toISOString()}`} className={current ? "text-[#f7f1e8]" : undefined}>
+                            {grahaName(locale, antar.lord)}: {formatPeriodDate(antar.start, locale)} – {formatPeriodDate(antar.end, locale)}
+                            {current ? ` · ${tx("current")}` : ""}
+                          </li>
+                        );
+                      })}
                     </ul>
+                  ) : null}
+                  {active && chart.currentDasha.antar ? (
+                    <div className="mt-3">
+                      <p className="text-xs text-[#d4b483]">{tx("pratyantarTitle")}</p>
+                      <ul className="mt-1 space-y-1 text-xs text-[#d9cbb8]">
+                        {pratyantars(chart.currentDasha.antar).map((part) => {
+                          const current = currentPratyantar(chart.currentDasha.antar, new Date());
+                          const on = current?.lord === part.lord && current.start.getTime() === part.start.getTime();
+                          return (
+                            <li key={`${part.lord}-${part.start.toISOString()}`} className={on ? "text-[#f7f1e8]" : undefined}>
+                              {grahaName(locale, part.lord)}: {formatPeriodDate(part.start, locale)} – {formatPeriodDate(part.end, locale)}
+                              {on ? ` · ${tx("current")}` : ""}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
                   ) : null}
                 </li>
               );
@@ -1299,6 +1336,19 @@ function ChartBody({
       </div>
       <div className="naksha-card flex justify-center rounded-3xl p-3">
         <KundliChart chart={chart} locale={locale} />
+      </div>
+      <div className="naksha-card rounded-3xl p-3">
+        <p className="mb-2 text-center text-sm text-[#d4b483]">{tx("navamsaTitle")}</p>
+        <div className="flex justify-center">
+          <KundliChart chart={chart} locale={locale} navamsa />
+        </div>
+      </div>
+      <div className="naksha-card rounded-3xl p-3">
+        <p className="mb-1 text-center text-sm text-[#d4b483]">{tx("birthSkyTitle")}</p>
+        <p className="mb-2 text-center text-xs leading-5 text-[#d9cbb8]">{tx("birthSkyLead")}</p>
+        <div className="flex justify-center">
+          <BirthSky chart={chart} locale={locale} />
+        </div>
       </div>
       <p className="text-sm leading-6 text-[#f7f1e8]">{reading.overview}</p>
       <div className="naksha-card overflow-hidden rounded-2xl">

@@ -3,6 +3,16 @@ import { buildChart } from "../src/lib/jyotish/chart";
 import { zonedLocalToUtc } from "../src/lib/jyotish/time";
 import { panchangaAt } from "../src/lib/jyotish/panchanga";
 import { findMuhurtas, taraFrom } from "../src/lib/jyotish/muhurta";
+import {
+  dashaCountdown,
+  nakshatraDay,
+  nameStartsWithSound,
+  namakaranSound,
+  navamsaHouses,
+  nextEclipse,
+  pratyantars,
+  saturnWatch,
+} from "../src/lib/jyotish/insights";
 import { nakshatraFromLongitude } from "../src/lib/jyotish/constants";
 
 function assert(condition: unknown, message: string) {
@@ -66,6 +76,22 @@ const windows = findMuhurtas(
 );
 assert(windows.every((item) => item.panchanga.karana !== "Vishti"), "Vishti window was kept");
 assert(windows.every((item) => item.tara.favourable), "Unfavourable tara was kept");
+assert(namakaranSound(chart).length > 0, "Namakaran sound missing");
+assert(navamsaHouses(chart).length === 12, "Navamsa houses missing");
+assert(chart.currentDasha.antar ? pratyantars(chart.currentDasha.antar).length === 9 : true, "Pratyantar count");
+const now = new Date();
+const starDay = nakshatraDay(chart, now, "en");
+assert(starDay.today ? starDay.leave.length > 0 : starDay.enter.length > 0, "Nakshatra day missing");
+assert(nameStartsWithSound(`${namakaranSound(chart)}sha`, namakaranSound(chart)), "Name sound should match");
+assert(!nameStartsWithSound("Zubin", namakaranSound(chart)), "Name sound should reject");
+const countdown = dashaCountdown(chart, now);
+assert(countdown.antarDays !== null && countdown.antarDays >= 0, "Antardasha countdown missing");
+assert(countdown.pratyantarDays !== null && countdown.pratyantarDays >= 0, "Pratyantar countdown missing");
+const eclipse = nextEclipse(chart, now, "en");
+assert(eclipse.at.getTime() > now.getTime(), "Eclipse is not in the future");
+assert(eclipse.moonHouse >= 1 && eclipse.moonHouse <= 12, "Eclipse Moon house");
+const saturn = saturnWatch(chart, now, "en");
+assert(saturn.kind === "clear" || saturn.until !== null, "Saturn end date missing");
 
 console.log(
   JSON.stringify(
