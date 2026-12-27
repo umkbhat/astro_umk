@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     if (existing[0]) {
       return signedIn(reply, request, email, existing[0].name);
     }
-    if (await takeLimit("account:new", 40, 60)) {
+    if ((await takeLimit(`account:new:${visitor.id}`, 3, 60)) || (await takeLimit("account:new", 20, 60))) {
       return reply({ error: "Too many new accounts. Try again later." }, 429);
     }
     await sql("insert into accounts (email, name) values ($1, $2)", [email, name]);
