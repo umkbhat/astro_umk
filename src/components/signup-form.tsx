@@ -53,7 +53,17 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
                 ? tx("mailNeeded")
                 : data.error === "That code did not match." || data.error === "Enter the 6-digit code."
                   ? tx("badCode")
-                  : tx("couldNotCheck"),
+                  : data.error === "Could not send the code."
+                    ? tx("couldNotSend")
+                    : data.error === "The email key was rejected."
+                      ? tx("mailKeyRejected")
+                      : data.error === "The sending address is not on a verified domain yet."
+                        ? tx("mailDomain")
+                        : data.error === "Too many tries. Wait a few minutes and try again."
+                          ? tx("tooManyTries")
+                          : data.error?.startsWith("Until a sending domain is verified")
+                            ? data.error
+                            : tx("couldNotCheck"),
         );
         return;
       }

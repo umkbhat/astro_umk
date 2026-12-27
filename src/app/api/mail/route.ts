@@ -1,5 +1,5 @@
 import { emailForSession } from "@/lib/plan";
-import { mailConfigured, sendReadingEmail } from "@/lib/mail";
+import { mailConfigured, mailErrorMessage, sendReadingEmail } from "@/lib/mail";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   try {
     await sendReadingEmail({ to: email, question, answer });
     return reply({ sent: true });
-  } catch {
-    return reply({ error: "Could not send this reading." }, 502);
+  } catch (error) {
+    return reply({ error: mailErrorMessage(error, "Could not send this reading.") }, 502);
   }
 }

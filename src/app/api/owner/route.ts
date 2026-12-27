@@ -1,6 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import { emailForSession, isOwnerEmail, saveOwnerCode, verifyOwnerCode } from "@/lib/plan";
-import { mailConfigured, sendOwnerCode } from "@/lib/mail";
+import { mailConfigured, mailErrorMessage, sendOwnerCode } from "@/lib/mail";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
@@ -45,8 +45,8 @@ export async function POST(request: Request) {
       await saveOwnerCode(email, hashCode(email, code));
       await sendOwnerCode(email, code);
       return reply({ sent: true });
-    } catch {
-      return reply({ error: "Could not send the owner code." }, 502);
+    } catch (error) {
+      return reply({ error: mailErrorMessage(error, "Could not send the owner code.") }, 502);
     }
   }
 

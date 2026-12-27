@@ -1,7 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 import { normalizeEmail, validEmail, validName } from "@/lib/account";
 import { sql } from "@/lib/db";
-import { mailConfigured, sendLoginCode } from "@/lib/mail";
+import { mailConfigured, mailErrorMessage, sendLoginCode } from "@/lib/mail";
 import { isOwnerEmail } from "@/lib/plan";
 import { clearSessionCookie, sessionToken, takeLimit, visitorId, withSessionCookie, withVisitorCookie } from "@/lib/rate-limit";
 
@@ -73,8 +73,8 @@ export async function POST(request: Request) {
     try {
       await sendLoginCode(email, code);
       return reply({ sent: true });
-    } catch {
-      return reply({ error: "Could not send the code." }, 502);
+    } catch (error) {
+      return reply({ error: mailErrorMessage(error, "Could not send the code.") }, 502);
     }
   }
 

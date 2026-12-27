@@ -1,7 +1,19 @@
 const APP_URL = "https://astro-umk.apps.grok.bot";
+const DEFAULT_FROM = "Grahalipi <onboarding@resend.dev>";
+
+export class MailSendError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MailSendError";
+  }
+}
 
 export function mailConfigured(): boolean {
   return (process.env.RESEND_API_KEY?.trim() ?? "") !== "";
+}
+
+function sender(): string {
+  return process.env.RESEND_FROM?.trim() || DEFAULT_FROM;
 }
 
 function escapeHtml(value: string): string {
@@ -12,15 +24,53 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+export function explainMailFailure(status: number, body: string): string {
+  let message = "";
+  try {
+    const parsed = JSON.parse(body) as { message?: unknown };
+    if (typeof parsed.message === "string") message = parsed.message;
+  } catch {
+    message = "";
+  }
+  const own = message.match(/only send testing emails to your own email address \(([^)\s]+@[^)\s]+)\)/i);
+  if (own?.[1]) {
+    return `Until a sending domain is verified, the code can be sent only to ${own[1]}.`;
+  }
+  if (/only send testing emails/i.test(message)) {
+    return "Until a sending domain is verified, the code can be sent only to the Resend account email.";
+  }
+  if (/domain is not verified/i.test(message)) {
+    return "The sending address is not on a verified domain yet.";
+  }
+  if (status === 401 || status === 403) return "The email key was rejected.";
+  return "Could not send the code.";
+}
+
+async function postEmail(payload: Record<string, unknown>): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
+  if (!apiKey) throw new MailSendError("Email is not connected.");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ from: sender(), ...payload }),
+  });
+  if (!response.ok) {
+    throw new MailSendError(explainMailFailure(response.status, await response.text()));
+  }
+}
+
+export function mailErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof MailSendError ? error.message : fallback;
+}
+
 export async function sendReadingEmail(options: {
   to: string;
   question: string;
   answer: string;
 }): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
-  if (!apiKey) throw new Error("Email is not connected.");
-
-  const from = process.env.RESEND_FROM?.trim() || "Grahalipi <beth.t@example.com>";
   const question = options.question.slice(0, 500);
   const answer = options.answer.slice(0, 4000);
   const text = [
@@ -32,63 +82,26 @@ export async function sendReadingEmail(options: {
     "",
     `Open Grahalipi: ${APP_URL}`,
   ].join("\n");
-
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: [options.to],
-      subject: "Your Grahalipi reading",
-      text,
-      html: `<p>Your Grahalipi reading</p><p><strong>Question:</strong> ${escapeHtml(question)}</p><p>${escapeHtml(answer).replaceAll("\n", "<br>")}</p><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
-    }),
+  await postEmail({
+    to: [options.to],
+    subject: "Your Grahalipi reading",
+    text,
+    html: `<p>Your Grahalipi reading</p><p><strong>Question:</strong> ${escapeHtml(question)}</p><p>${escapeHtml(answer).replaceAll("\n", "<br>")}</p><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
   });
-
-  if (!response.ok) {
-    throw new Error("Could not send this reading.");
-  }
 }
 
 export async function sendLoginCode(to: string, code: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
-  if (!apiKey) throw new Error("Email is not connected.");
-  const from = process.env.RESEND_FROM?.trim() || "Grahalipi <beth.t@example.com>";
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      subject: "Grahalipi sign-in code",
-      text: `Your Grahalipi sign-in code is ${code}. It expires in 10 minutes.`,
-    }),
+  await postEmail({
+    to: [to],
+    subject: "Grahalipi sign-in code",
+    text: `Your Grahalipi sign-in code is ${code}. It expires in 10 minutes.`,
   });
-  if (!response.ok) throw new Error("Could not send the code.");
 }
 
 export async function sendOwnerCode(to: string, code: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
-  if (!apiKey) throw new Error("Email is not connected.");
-  const from = process.env.RESEND_FROM?.trim() || "Grahalipi <beth.t@example.com>";
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      subject: "Grahalipi owner code",
-      text: `Your Grahalipi owner code is ${code}. It expires in 10 minutes.`,
-    }),
+  await postEmail({
+    to: [to],
+    subject: "Grahalipi owner code",
+    text: `Your Grahalipi owner code is ${code}. It expires in 10 minutes.`,
   });
-  if (!response.ok) throw new Error("Could not send the owner code.");
 }

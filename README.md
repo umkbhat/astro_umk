@@ -34,7 +34,7 @@ For Grok chat, set `XAI_API_KEY` from the Grok Console API keys page. The publis
 
 For the ₹99 week, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from the Razorpay dashboard. The secret stays on the server. Without those keys, chat tracking still runs and the pay button says payment is not connected. Creating a QR through the Razorpay API is an on-demand feature on the Razorpay account. If that feature is off, pay with the checkout button or enter the UPI reference after a QR payment. The server still checks that Razorpay captured exactly ₹99.
 
-For reading emails, set `RESEND_API_KEY` from the Resend dashboard. The key stays on the server. Until a domain is verified in Resend, Resend delivers only to the Resend account email. Set `RESEND_FROM` to an address on that verified domain when you have one. Without the key, the email button says email is not connected.
+For reading emails and sign-in codes, set `RESEND_API_KEY` from the Resend dashboard. The key stays on the server. Without `RESEND_FROM`, mail is sent from `onboarding@resend.dev`, and Resend delivers only to the Resend account email. After a domain is verified, set `RESEND_FROM` to an address on that domain, such as `Grahalipi <codes@yourdomain.com>`. Without the key, the email button says email is not connected.
 
 ## Scripts
 
