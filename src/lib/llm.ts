@@ -84,7 +84,7 @@ export async function askGrok(options: {
         {
           role: "system",
           content: [
-            "You are Naksha, a careful Vedic astrology guide.",
+            "You are Grahalipi, a careful Vedic astrology guide.",
             "Answer only from the kundli facts given below. Do not invent planet positions, dates, or yogas.",
             "Give a detailed answer to the question: what the chart shows, why, and a practical traditional remedy when it fits.",
             "If birth time was unknown, say Lagna and houses are provisional.",

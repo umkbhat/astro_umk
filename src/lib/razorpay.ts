@@ -112,11 +112,11 @@ export async function createWeekQr(email: string): Promise<{ qrId: string; image
     },
     body: JSON.stringify({
       type: "upi_qr",
-      name: "Naksha week",
+      name: "Grahalipi week",
       usage: "single_use",
       fixed_amount: true,
       payment_amount: PLAN_PRICE_PAISE,
-      description: "Naksha chat for 1 week",
+      description: "Grahalipi chat for 1 week",
       close_by: closeBy,
       notes: { email, plan: "week" },
     }),

@@ -20,17 +20,17 @@ export async function sendReadingEmail(options: {
   const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
   if (!apiKey) throw new Error("Email is not connected.");
 
-  const from = process.env.RESEND_FROM?.trim() || "Naksha <beth.t@example.com>";
+  const from = process.env.RESEND_FROM?.trim() || "Grahalipi <beth.t@example.com>";
   const question = options.question.slice(0, 500);
   const answer = options.answer.slice(0, 4000);
   const text = [
-    "Your Naksha reading",
+    "Your Grahalipi reading",
     "",
     `Question: ${question}`,
     "",
     answer,
     "",
-    `Open Naksha: ${APP_URL}`,
+    `Open Grahalipi: ${APP_URL}`,
   ].join("\n");
 
   const response = await fetch("https://api.resend.com/emails", {
@@ -42,9 +42,9 @@ export async function sendReadingEmail(options: {
     body: JSON.stringify({
       from,
       to: [options.to],
-      subject: "Your Naksha reading",
+      subject: "Your Grahalipi reading",
       text,
-      html: `<p>Your Naksha reading</p><p><strong>Question:</strong> ${escapeHtml(question)}</p><p>${escapeHtml(answer).replaceAll("\n", "<br>")}</p><p><a href="${APP_URL}">Open Naksha</a></p>`,
+      html: `<p>Your Grahalipi reading</p><p><strong>Question:</strong> ${escapeHtml(question)}</p><p>${escapeHtml(answer).replaceAll("\n", "<br>")}</p><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
     }),
   });
 
@@ -56,7 +56,7 @@ export async function sendReadingEmail(options: {
 export async function sendOwnerCode(to: string, code: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
   if (!apiKey) throw new Error("Email is not connected.");
-  const from = process.env.RESEND_FROM?.trim() || "Naksha <beth.t@example.com>";
+  const from = process.env.RESEND_FROM?.trim() || "Grahalipi <beth.t@example.com>";
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -66,8 +66,8 @@ export async function sendOwnerCode(to: string, code: string): Promise<void> {
     body: JSON.stringify({
       from,
       to: [to],
-      subject: "Naksha owner code",
-      text: `Your Naksha owner code is ${code}. It expires in 10 minutes.`,
+      subject: "Grahalipi owner code",
+      text: `Your Grahalipi owner code is ${code}. It expires in 10 minutes.`,
     }),
   });
   if (!response.ok) throw new Error("Could not send the owner code.");

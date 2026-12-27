@@ -1,6 +1,6 @@
-# Naksha
+# Grahalipi
 
-Naksha is a mobile-friendly Vedic horoscope app. It casts a kundli from date of birth, exact time, and birth place, then answers questions in chat. When `XAI_API_KEY` is set, chat asks Grok for a detailed answer from a compact chart summary. Each answer and the current chat show the tokens used. Without that key, chat falls back to the chart rules and reports 0 LLM tokens.
+Grahalipi is a mobile-friendly Vedic horoscope app. It casts a kundli from date of birth, exact time, and birth place, then answers questions in chat. When `XAI_API_KEY` is set, chat asks Grok for a detailed answer from a compact chart summary. Each answer and the current chat show the tokens used. Without that key, chat falls back to the chart rules and reports 0 LLM tokens.
 
 The chart uses:
 

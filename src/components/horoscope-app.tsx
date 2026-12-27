@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Account } from "@/lib/account";
+import { APP_NAME } from "@/lib/brand";
 import type { PlanStatus } from "@/lib/plan-status";
 import { chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
 import { buildChart, type BirthInput, type Chart } from "@/lib/jyotish/chart";
@@ -330,10 +331,13 @@ export function HoroscopeApp() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col text-[#f7f1e8] md:max-w-3xl">
       <header className="px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.jpg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl" />
+            <div className="min-w-0">
             <p className="text-[11px] tracking-[0.22em] text-[#d4b483] uppercase">{locale === "en" ? "Vedic kundli" : tx("chart")}</p>
-            <h1 className="mt-1 font-heading text-4xl leading-none">Naksha</h1>
+            <h1 className="mt-1 font-heading text-4xl leading-none">{APP_NAME}</h1>
             <p className="mt-2 text-sm text-[#d9cbb8]">
               {account && chart && !editing
                 ? `${chart.input.name} · ${rashiName(locale, chart.moonSign)} · ${nakshatraName(locale, chart.moonNakshatra)}`
@@ -341,8 +345,9 @@ export function HoroscopeApp() {
                   ? tx("signedInAs", { email: account.email })
                   : tx("tagline")}
             </p>
+            </div>
           </div>
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-row flex-wrap items-center justify-end gap-2 sm:flex-col sm:items-end">
             <LanguagePicker />
             {account && profile && !editing ? (
               <Button
@@ -1138,7 +1143,7 @@ async function payForWeek(account: Account, failed: string, unavailable: string)
       key: order.keyId,
       amount: order.amount,
       currency: "INR",
-      name: "Naksha",
+      name: APP_NAME,
       description: "Chat for 1 week",
       order_id: order.orderId,
       prefill: { email: account.email, name: account.name },
