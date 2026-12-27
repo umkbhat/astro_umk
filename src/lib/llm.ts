@@ -84,11 +84,12 @@ export async function askGrok(options: {
         {
           role: "system",
           content: [
-            "You are Naksha, a careful Vedic astrology guide.",
+            "You are Grahalipi, a careful Vedic astrology guide.",
             "Answer only from the kundli facts given below. Do not invent planet positions, dates, or yogas.",
             "Give a detailed answer to the question: what the chart shows, why, and a practical traditional remedy when it fits.",
             "If birth time was unknown, say Lagna and houses are provisional.",
-            "Write in the user's language. Keep the answer focused, about 180 to 280 words.",
+            `Write the whole answer in ${options.language}, even if the question is written in another language.`,
+            "Keep the answer focused, about 180 to 280 words.",
             "This is traditional Jyotish guidance, not medical, legal, or financial advice.",
             "",
             options.chartBrief,
@@ -110,4 +111,54 @@ export async function askGrok(options: {
   const text = readText(payload);
   if (!text) throw new Error("Grok returned an empty answer.");
   return { text, usage: readUsage(payload), model: MODEL };
+}
+
+export async function translateChat(
+  messages: ChatTurn[],
+  language: string,
+): Promise<{ messages: string[]; usage: TokenUsage }> {
+  const apiKey = process.env.XAI_API_KEY?.trim() ?? "";
+  if (!apiKey) throw new Error("Grok is not configured.");
+
+  const response = await fetch("https://api.grok.com/v1/responses", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      store: false,
+      max_output_tokens: 5000,
+      reasoning: { effort: "low" },
+      temperature: 0.2,
+      input: [
+        {
+          role: "system",
+          content: [
+            `Translate each chat message into ${language}.`,
+            "Keep names, dates, degrees, rashi, nakshatra, and graha names accurate.",
+            "Return only a JSON array of strings, in the same order, with the same number of items.",
+            "Do not add commentary.",
+          ].join(" "),
+        },
+        {
+          role: "user",
+          content: JSON.stringify(messages.map((message) => message.text.slice(0, 1800))),
+        },
+      ],
+    }),
+  });
+
+  const payload = (await response.json()) as GrokResponse;
+  if (!response.ok) throw new Error(payload.error?.message || "Grok could not translate.");
+  const raw = readText(payload).replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+  const start = raw.indexOf("[");
+  const end = raw.lastIndexOf("]");
+  if (start < 0 || end <= start) throw new Error("Grok returned an incomplete translation.");
+  const parsed = JSON.parse(raw.slice(start, end + 1)) as unknown;
+  if (!Array.isArray(parsed) || parsed.length !== messages.length || parsed.some((item) => typeof item !== "string")) {
+    throw new Error("Grok returned an incomplete translation.");
+  }
+  return { messages: parsed as string[], usage: readUsage(payload) };
 }

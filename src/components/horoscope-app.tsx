@@ -24,8 +24,11 @@ import { useLocale } from "@/components/locale-provider";
 import { SignupForm } from "@/components/signup-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Account } from "@/lib/account";
+import { APP_NAME } from "@/lib/brand";
+import type { PlanStatus } from "@/lib/plan-status";
 import { chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
 import { buildChart, type BirthInput, type Chart } from "@/lib/jyotish/chart";
 import { formatPeriodDate } from "@/lib/jyotish/dasha";
@@ -37,6 +40,8 @@ import { currentTransits } from "@/lib/jyotish/transits";
 
 const PROFILE_KEY = "naksha.profile";
 const CHAT_KEY = "naksha.chat";
+const CHAT_LANG_KEY = "naksha.chatLang";
+const CHAT_EXTRA_KEY = "naksha.chatExtra";
 const ACCOUNT_KEY = "naksha.account";
 
 type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta";
@@ -87,7 +92,7 @@ function serverReady() {
 }
 
 export function HoroscopeApp() {
-  const { locale, tx } = useLocale();
+  const { locale, localeReady, tx } = useLocale();
   const ready = useSyncExternalStore(subscribeStorage, clientReady, serverReady);
   const [account, setAccount] = useState<Account | null>(null);
   const [profile, setProfile] = useState<BirthInput | null>(null);
@@ -97,7 +102,12 @@ export function HoroscopeApp() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [extraTokens, setExtraTokens] = useState(0);
+  const [plan, setPlan] = useState<PlanStatus | null>(null);
+  const [paying, setPaying] = useState(false);
   const chatEnd = useRef<HTMLDivElement>(null);
+  const translateSeq = useRef(0);
 
   if (ready && !hydrated) {
     const saved = loadProfile();
@@ -105,8 +115,73 @@ export function HoroscopeApp() {
     setAccount(loadAccount());
     setProfile(saved);
     setMessages(loadChat());
+    setExtraTokens(Number(localStorage.getItem(CHAT_EXTRA_KEY) || "0") || 0);
     setEditing(!saved);
   }
+
+  useEffect(() => {
+    if (!hydrated || !localeReady || asking || !account || !plan?.canTranslate) return;
+    if (messages.length === 0) {
+      localStorage.setItem(CHAT_LANG_KEY, locale);
+      return;
+    }
+    const savedLang = localStorage.getItem(CHAT_LANG_KEY);
+    if (savedLang === locale) return;
+    if (!savedLang && locale === "en") {
+      localStorage.setItem(CHAT_LANG_KEY, "en");
+      return;
+    }
+    const seq = ++translateSeq.current;
+    const timer = window.setTimeout(() => {
+      setTranslating(true);
+      fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "translate",
+          locale,
+          email: account.email,
+          messages: messages.slice(-40).map((message) => ({ role: message.role, text: message.text })),
+        }),
+      })
+        .then(async (response) => {
+          const payload = (await response.json()) as {
+            messages?: string[];
+            usage?: ChatMessage["usage"];
+            source?: ChatMessage["source"];
+            plan?: PlanStatus;
+            error?: string;
+          };
+          if (payload.plan) setPlan(payload.plan);
+          if (translateSeq.current !== seq) return;
+          const recent = messages.slice(-40);
+          if (!response.ok || payload.source !== "grok" || !payload.messages || payload.messages.length !== recent.length) {
+            return;
+          }
+          const translated = recent.map((message, index) => ({ ...message, text: payload.messages![index] }));
+          const next = [...messages.slice(0, messages.length - recent.length), ...translated];
+          setMessages(next);
+          localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+          localStorage.setItem(CHAT_LANG_KEY, locale);
+          const added = payload.usage?.total ?? 0;
+          if (added > 0) {
+            setExtraTokens((tokens) => {
+              const total = tokens + added;
+              localStorage.setItem(CHAT_EXTRA_KEY, String(total));
+              return total;
+            });
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (translateSeq.current === seq) setTranslating(false);
+        });
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      translateSeq.current += 1;
+    };
+  }, [account, asking, hydrated, locale, localeReady, messages, plan?.canTranslate]);
 
   const chartState = useMemo(() => {
     if (!profile) return { chart: null as Chart | null, error: "" };
@@ -135,10 +210,42 @@ export function HoroscopeApp() {
     setAccount(next);
   }
 
+  useEffect(() => {
+    if (!hydrated || !account) return;
+    const timer = window.setTimeout(() => {
+      fetch("/api/account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check", email: account.email }),
+      })
+        .then(() =>
+          fetch("/api/plan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }),
+        )
+        .then(async (response) => {
+          const payload = (await response.json()) as PlanStatus & { error?: string };
+          if (response.ok && payload.email) setPlan(payload);
+        })
+        .catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [account, hydrated]);
+
   function switchAccount() {
+    fetch("/api/account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "logout" }),
+    }).catch(() => undefined);
     localStorage.removeItem(ACCOUNT_KEY);
     localStorage.removeItem(PROFILE_KEY);
     localStorage.removeItem(CHAT_KEY);
+    localStorage.removeItem(CHAT_LANG_KEY);
+    localStorage.removeItem(CHAT_EXTRA_KEY);
+    setExtraTokens(0);
     setAccount(null);
     setProfile(null);
     setMessages([]);
@@ -149,6 +256,9 @@ export function HoroscopeApp() {
   function saveProfile(input: BirthInput) {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(input));
     localStorage.removeItem(CHAT_KEY);
+    localStorage.removeItem(CHAT_LANG_KEY);
+    localStorage.removeItem(CHAT_EXTRA_KEY);
+    setExtraTokens(0);
     setProfile(input);
     setMessages([]);
     setEditing(false);
@@ -156,7 +266,7 @@ export function HoroscopeApp() {
   }
 
   async function ask(question: string) {
-    if (!chart || !profile || asking) return;
+    if (!chart || !profile || asking || translating) return;
     const trimmed = question.trim();
     if (!trimmed) return;
     const pending: ChatMessage[] = [...messages, { id: crypto.randomUUID(), role: "user", text: trimmed }];
@@ -172,6 +282,7 @@ export function HoroscopeApp() {
           question: trimmed,
           birth: profile,
           locale,
+          email: account?.email,
           history: messages.map((message) => ({ role: message.role, text: message.text })),
         }),
       });
@@ -180,7 +291,9 @@ export function HoroscopeApp() {
         error?: string;
         usage?: ChatMessage["usage"];
         source?: ChatMessage["source"];
+        plan?: PlanStatus;
       };
+      if (payload.plan) setPlan(payload.plan);
       const text = response.ok && payload.text ? payload.text : payload.error || tx("chatAskFailed");
       const next: ChatMessage[] = [
         ...pending,
@@ -194,6 +307,7 @@ export function HoroscopeApp() {
       ];
       setMessages(next);
       localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+      localStorage.setItem(CHAT_LANG_KEY, locale);
     } catch {
       const next: ChatMessage[] = [
         ...pending,
@@ -217,10 +331,13 @@ export function HoroscopeApp() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col text-[#f7f1e8] md:max-w-3xl">
       <header className="px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.jpg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl" />
+            <div className="min-w-0">
             <p className="text-[11px] tracking-[0.22em] text-[#d4b483] uppercase">{locale === "en" ? "Vedic kundli" : tx("chart")}</p>
-            <h1 className="mt-1 font-heading text-4xl leading-none">Naksha</h1>
+            <h1 className="mt-1 font-heading text-4xl leading-none">{APP_NAME}</h1>
             <p className="mt-2 text-sm text-[#d9cbb8]">
               {account && chart && !editing
                 ? `${chart.input.name} · ${rashiName(locale, chart.moonSign)} · ${nakshatraName(locale, chart.moonNakshatra)}`
@@ -228,8 +345,9 @@ export function HoroscopeApp() {
                   ? tx("signedInAs", { email: account.email })
                   : tx("tagline")}
             </p>
+            </div>
           </div>
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-row flex-wrap items-center justify-end gap-2 sm:flex-col sm:items-end">
             <LanguagePicker />
             {account && profile && !editing ? (
               <Button
@@ -300,7 +418,21 @@ export function HoroscopeApp() {
             draft={draft}
             setDraft={setDraft}
             ask={ask}
-            asking={asking}
+            asking={asking || translating}
+            extraTokens={extraTokens}
+            translating={translating}
+            plan={plan}
+            paying={paying}
+            onPay={() => {
+              if (!account || paying) return;
+              setPaying(true);
+              payForWeek(account, tx("planPayFailed"), tx("planPayUnavailable"))
+                .then((next) => {
+                  if (next) setPlan(next);
+                })
+                .finally(() => setPaying(false));
+            }}
+            onPlan={setPlan}
           />
         ) : null}
 
@@ -351,6 +483,12 @@ function ChartBody({
   setDraft,
   ask,
   asking,
+  extraTokens,
+  translating,
+  plan,
+  paying,
+  onPay,
+  onPlan,
 }: {
   chart: Chart;
   tab: Tab;
@@ -361,11 +499,142 @@ function ChartBody({
   setDraft: (value: string) => void;
   ask: (question: string) => void;
   asking: boolean;
+  extraTokens: number;
+  translating: boolean;
+  plan: PlanStatus | null;
+  paying: boolean;
+  onPay: () => void;
+  onPlan: (plan: PlanStatus) => void;
 }) {
   const { locale, tx } = useLocale();
   const reading = buildReading(chart, new Date(), locale);
   const transits = currentTransits(chart, new Date(), locale);
   const [topic, setTopic] = useState("marriage");
+  const [mailingId, setMailingId] = useState("");
+  const [mailNote, setMailNote] = useState<"" | "mailSent" | "mailUnavailable" | "mailFailed">("");
+  const [qrImage, setQrImage] = useState("");
+  const [qrId, setQrId] = useState("");
+  const [qrNote, setQrNote] = useState("");
+  const [utr, setUtr] = useState("");
+  const [ownerCode, setOwnerCode] = useState("");
+  const [ownerNote, setOwnerNote] = useState("");
+  const [checkingPay, setCheckingPay] = useState(false);
+
+  useEffect(() => {
+    if (!qrId || plan?.paid) return;
+    const timer = window.setInterval(() => {
+      fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "qr-status", qrId }),
+      })
+        .then(async (response) => {
+          const body = (await response.json()) as PlanStatus & { paid?: boolean; error?: string };
+          if (body.email && body.paid) {
+            onPlan(body);
+            setQrId("");
+            setQrImage("");
+            setQrNote("");
+          } else if (body.error && response.status === 400) {
+            setQrNote(body.error);
+          }
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [qrId, plan?.paid, onPlan]);
+
+  async function startQr() {
+    setCheckingPay(true);
+    setQrNote("");
+    try {
+      const response = await fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "qr" }),
+      });
+      const body = (await response.json()) as { qrId?: string; imageUrl?: string; error?: string };
+      if (!response.ok || !body.qrId || !body.imageUrl) {
+        setQrNote(body.error || tx("planQrFailed"));
+        return;
+      }
+      setQrId(body.qrId);
+      setQrImage(body.imageUrl);
+    } catch {
+      setQrNote(tx("planQrFailed"));
+    } finally {
+      setCheckingPay(false);
+    }
+  }
+
+  async function claimUtr() {
+    setCheckingPay(true);
+    setQrNote("");
+    try {
+      const response = await fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "claim", reference: utr }),
+      });
+      const body = (await response.json()) as PlanStatus & { error?: string };
+      if (!response.ok || !body.email) {
+        setQrNote(body.error || tx("planPayFailed"));
+        return;
+      }
+      onPlan(body);
+      setUtr("");
+    } catch {
+      setQrNote(tx("planPayFailed"));
+    } finally {
+      setCheckingPay(false);
+    }
+  }
+
+  async function ownerAction(action: "send" | "verify") {
+    setCheckingPay(true);
+    setOwnerNote("");
+    try {
+      const response = await fetch("/api/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action === "verify" ? { action, code: ownerCode } : { action }),
+      });
+      const body = (await response.json()) as PlanStatus & { sent?: boolean; error?: string };
+      if (action === "send") {
+        setOwnerNote(response.ok ? tx("planOwnerSent") : body.error || tx("planOwnerFailed"));
+        return;
+      }
+      if (!response.ok || !body.email) {
+        setOwnerNote(body.error || tx("planOwnerFailed"));
+        return;
+      }
+      onPlan(body);
+      setOwnerCode("");
+    } catch {
+      setOwnerNote(tx("planOwnerFailed"));
+    } finally {
+      setCheckingPay(false);
+    }
+  }
+
+  async function emailReading(messageId: string, question: string, answer: string) {
+    if (mailingId) return;
+    setMailingId(messageId);
+    setMailNote("");
+    try {
+      const response = await fetch("/api/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, answer }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      setMailNote(response.ok ? "mailSent" : payload.error === "Email is not connected yet." ? "mailUnavailable" : "mailFailed");
+    } catch {
+      setMailNote("mailFailed");
+    } finally {
+      setMailingId("");
+    }
+  }
 
   if (tab === "muhurta") {
     return <MuhurtaPanel chart={chart} />;
@@ -505,9 +774,106 @@ function ChartBody({
           <p className="text-sm text-[#d9cbb8]">{localizedSummary(chart, locale)}</p>
           <p className="mt-1 text-xs text-[#cbbba8]">
             {tx("chatSessionTokens", {
-              total: messages.reduce((sum, message) => sum + (message.usage?.total ?? 0), 0),
+              total: extraTokens + messages.reduce((sum, message) => sum + (message.usage?.total ?? 0), 0),
             })}
           </p>
+          {plan ? (
+            <div className="mt-2 space-y-2">
+              <p className="text-xs leading-5 text-[#d9cbb8]">
+                {plan.owner
+                  ? tx("planOwner")
+                  : plan.ownerPending
+                    ? tx("planOwnerPending")
+                    : plan.paid && plan.expiresAt
+                      ? tx("planActive", { date: new Date(plan.expiresAt).toLocaleDateString(locale) })
+                      : plan.freeLeft > 0
+                        ? tx("planFreeLeft")
+                        : plan.reason === "limit"
+                          ? tx("planLimit")
+                          : tx("planFreeUsed")}
+              </p>
+              {plan.paid && !plan.owner ? (
+                <p className="text-xs text-[#cbbba8]">
+                  {tx("planUsage", { used: plan.tokensUsed, limit: plan.tokenLimit, cost: plan.costInr })}
+                </p>
+              ) : null}
+              {plan.ownerPending ? (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    className="h-10 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+                    disabled={checkingPay}
+                    onClick={() => ownerAction("send")}
+                  >
+                    {tx("planOwnerSend")}
+                  </Button>
+                  <Input
+                    value={ownerCode}
+                    onChange={(event) => setOwnerCode(event.target.value)}
+                    inputMode="numeric"
+                    placeholder={tx("planOwnerCode")}
+                    className="h-10 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 border-[#d4b483]/40 bg-transparent text-[#f4efe6]"
+                    disabled={checkingPay}
+                    onClick={() => ownerAction("verify")}
+                  >
+                    {tx("planOwnerVerify")}
+                  </Button>
+                  {ownerNote ? <p className="text-xs text-[#d9cbb8]">{ownerNote}</p> : null}
+                </div>
+              ) : null}
+              {!plan.owner && (!plan.paid || plan.reason === "limit") ? (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    className="h-10 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+                    disabled={paying}
+                    onClick={onPay}
+                  >
+                    {paying ? tx("planPaying") : tx("planPay")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 border-[#d4b483]/40 bg-transparent text-[#f4efe6]"
+                    disabled={checkingPay}
+                    onClick={startQr}
+                  >
+                    {tx("planQr")}
+                  </Button>
+                  {qrImage ? (
+                    <div className="space-y-2">
+                      <p className="text-xs leading-5 text-[#d9cbb8]">{tx("planQrWait")}</p>
+                      {/* Razorpay hosts this QR image. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={qrImage} alt={tx("planQr")} className="mx-auto h-48 w-48 rounded-xl bg-white p-2" />
+                    </div>
+                  ) : null}
+                  <p className="text-xs leading-5 text-[#cbbba8]">{tx("planUtrHint")}</p>
+                  <Input
+                    value={utr}
+                    onChange={(event) => setUtr(event.target.value)}
+                    placeholder={tx("planUtr")}
+                    className="h-10 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 border-[#d4b483]/40 bg-transparent text-[#f4efe6]"
+                    disabled={checkingPay || !utr.trim()}
+                    onClick={claimUtr}
+                  >
+                    {tx("planUtrCheck")}
+                  </Button>
+                  {qrNote ? <p className="text-xs text-[#f0b4a8]">{qrNote}</p> : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <div className="mt-3 flex-1 space-y-3">
           {messages.length === 0 ? (
@@ -515,7 +881,7 @@ function ChartBody({
               {tx("chatEmpty")}
             </div>
           ) : null}
-          {messages.map((message) => (
+          {messages.map((message, index) => (
             <article
               key={message.id}
               className={`whitespace-pre-wrap rounded-2xl px-3 py-2.5 text-sm leading-6 ${
@@ -525,6 +891,19 @@ function ChartBody({
               }`}
             >
               {message.text}
+              {message.role === "guide" ? (
+                <button
+                  type="button"
+                  className="mt-2 rounded-full border border-[#d4b483]/40 px-3 py-1 text-xs text-[#d4b483]"
+                  disabled={Boolean(mailingId)}
+                  onClick={() => {
+                    const previous = messages[index - 1];
+                    emailReading(message.id, previous?.role === "user" ? previous.text : message.text, message.text);
+                  }}
+                >
+                  {mailingId === message.id ? tx("mailSending") : tx("mailReading")}
+                </button>
+              ) : null}
               {message.role === "guide" && message.usage ? (
                 <p className="mt-2 text-xs text-[#cbbba8]">
                   {tx("chatTokens", {
@@ -540,8 +919,11 @@ function ChartBody({
               ) : null}
             </article>
           ))}
+          {mailNote ? <p className="text-xs text-[#d9cbb8]">{tx(mailNote)}</p> : null}
           {asking ? (
-            <p className="naksha-card mr-4 rounded-2xl px-3 py-2.5 text-sm text-[#d9cbb8]">{tx("chatThinking")}</p>
+            <p className="naksha-card mr-4 rounded-2xl px-3 py-2.5 text-sm text-[#d9cbb8]">
+              {tx(translating ? "chatTranslating" : "chatThinking")}
+            </p>
           ) : null}
           <div ref={chatEnd} />
         </div>
@@ -730,6 +1112,90 @@ function ChartBody({
       </Button>
     </section>
   );
+}
+
+async function payForWeek(account: Account, failed: string, unavailable: string): Promise<PlanStatus | null> {
+  const orderResponse = await fetch("/api/pay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "order", email: account.email }),
+  });
+  const order = (await orderResponse.json()) as {
+    orderId?: string;
+    keyId?: string;
+    amount?: number;
+    error?: string;
+  };
+  if (!orderResponse.ok || !order.orderId || !order.keyId || !order.amount) {
+    window.alert(orderResponse.status === 503 ? unavailable : order.error || failed);
+    return null;
+  }
+
+  await loadRazorpay();
+  const RazorpayCheckout = window.Razorpay;
+  if (!RazorpayCheckout) {
+    window.alert(failed);
+    return null;
+  }
+
+  return new Promise((resolve) => {
+    const checkout = new RazorpayCheckout({
+      key: order.keyId,
+      amount: order.amount,
+      currency: "INR",
+      name: APP_NAME,
+      description: "Chat for 1 week",
+      order_id: order.orderId,
+      prefill: { email: account.email, name: account.name },
+      handler: (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+        fetch("/api/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "verify",
+            email: account.email,
+            orderId: response.razorpay_order_id,
+            paymentId: response.razorpay_payment_id,
+            signature: response.razorpay_signature,
+          }),
+        })
+          .then(async (verifyResponse) => {
+            const plan = (await verifyResponse.json()) as PlanStatus & { error?: string };
+            if (!verifyResponse.ok || !plan.email) {
+              window.alert(plan.error || failed);
+              resolve(null);
+              return;
+            }
+            resolve(plan);
+          })
+          .catch(() => {
+            window.alert(failed);
+            resolve(null);
+          });
+      },
+      modal: {
+        ondismiss: () => resolve(null),
+      },
+    });
+    checkout.open();
+  });
+}
+
+function loadRazorpay(): Promise<void> {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Could not load payment."));
+    document.body.appendChild(script);
+  });
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
 }
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {

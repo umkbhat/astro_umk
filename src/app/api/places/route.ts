@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     const response = await fetch(endpoint, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "NakshaJyotish/1.0 (birth place lookup)",
+        "User-Agent": "GrahalipiJyotish/1.0 (birth place lookup)",
       },
       signal: AbortSignal.timeout(6000),
     });

@@ -1,6 +1,6 @@
 import { normalizeEmail, validEmail, validName } from "@/lib/account";
 import { sql } from "@/lib/db";
-import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
+import { clearSessionCookie, sessionToken, takeLimit, visitorId, withSessionCookie, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
@@ -29,6 +29,12 @@ export async function POST(request: Request) {
     return reply({ error: "Enter a valid email." }, 400);
   }
 
+  if (body.action === "logout") {
+    const token = sessionToken(request);
+    if (token) await sql("delete from account_sessions where token = $1", [token]);
+    return clearSessionCookie(reply({ ok: true }), request);
+  }
+
   const email = normalizeEmail(body.email ?? "");
   if (!validEmail(email)) {
     return reply({ error: "Enter a valid email." }, 400);
@@ -37,7 +43,7 @@ export async function POST(request: Request) {
   if (body.action === "check") {
     const rows = await sql<{ name: string }>("select name from accounts where email = $1", [email]);
     if (!rows[0]) return reply({ registered: false });
-    return reply({ registered: true, name: rows[0].name, email });
+    return signedIn(reply, request, email, rows[0].name);
   }
 
   if (body.action === "signup") {
@@ -47,14 +53,25 @@ export async function POST(request: Request) {
     }
     const existing = await sql<{ name: string }>("select name from accounts where email = $1", [email]);
     if (existing[0]) {
-      return reply({ registered: true, name: existing[0].name, email });
+      return signedIn(reply, request, email, existing[0].name);
     }
     if (await takeLimit("account:new", 40, 60)) {
       return reply({ error: "Too many new accounts. Try again later." }, 429);
     }
     await sql("insert into accounts (email, name) values ($1, $2)", [email, name]);
-    return reply({ registered: true, name, email });
+    return signedIn(reply, request, email, name);
   }
 
   return reply({ error: "Unknown request." }, 400);
+}
+
+async function signedIn(
+  reply: (body: unknown, status?: number) => Response,
+  request: Request,
+  email: string,
+  name: string,
+): Promise<Response> {
+  const token = crypto.randomUUID();
+  await sql("insert into account_sessions (token, email) values ($1, $2)", [token, email]);
+  return withSessionCookie(reply({ registered: true, name, email }), request, token);
 }

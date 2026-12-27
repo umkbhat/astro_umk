@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 
 const COOKIE = "naksha_vid";
+const SESSION = "naksha_sid";
 
 export function visitorId(request: Request): { id: string; fresh: boolean } {
   const cookie = request.headers.get("cookie") ?? "";
@@ -16,6 +17,27 @@ export function withVisitorCookie(response: Response, request: Request, id: stri
     "Set-Cookie",
     `${COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`,
   );
+  return response;
+}
+
+export function sessionToken(request: Request): string | null {
+  const cookie = request.headers.get("cookie") ?? "";
+  const match = cookie.match(/(?:^|;\s*)naksha_sid=([a-zA-Z0-9-]{8,80})/);
+  return match?.[1] ?? null;
+}
+
+export function withSessionCookie(response: Response, request: Request, token: string): Response {
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  response.headers.append(
+    "Set-Cookie",
+    `${SESSION}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`,
+  );
+  return response;
+}
+
+export function clearSessionCookie(response: Response, request: Request): Response {
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  response.headers.append("Set-Cookie", `${SESSION}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
   return response;
 }
 
