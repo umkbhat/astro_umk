@@ -18,6 +18,7 @@ import {
 import { BirthForm } from "@/components/birth-form";
 import { InsightPanels } from "@/components/insight-panels";
 import { MuhurtaPanel } from "@/components/muhurta-panel";
+import { OwnerBookings } from "@/components/booking-panel";
 import { BirthSky } from "@/components/birth-sky";
 import { KundliChart } from "@/components/kundli-chart";
 import { ChartFlow, JourneyIntro } from "@/components/reading-flow";
@@ -826,6 +827,7 @@ function ChartBody({
     return (
       <section className="space-y-4">
         <TodayCard chart={chart} />
+        {plan?.owner ? <OwnerBookings /> : null}
         <InsightPanels chart={chart} paid={Boolean(plan?.paid)} />
         {plan?.paid && plan.expiresAt ? (
           <p className="text-sm text-[#d9cbb8]">{tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })}</p>

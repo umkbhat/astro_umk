@@ -32,6 +32,19 @@ export function isOwnerEmail(email: string): boolean {
   return email.trim().toLowerCase() === OWNER_EMAIL;
 }
 
+export function ownerInbox(): string {
+  return OWNER_EMAIL;
+}
+
+export async function ownerVerified(email: string): Promise<boolean> {
+  if (!isOwnerEmail(email)) return false;
+  const rows = await sql<{ owner_verified_at: string | Date | null }>(
+    "select owner_verified_at from chat_plans where email = $1",
+    [email],
+  );
+  return Boolean(rows[0]?.owner_verified_at);
+}
+
 export function billedOutput(usage: TokenUsage): number {
   return usage.reasoning > usage.output ? usage.output + usage.reasoning : usage.output;
 }

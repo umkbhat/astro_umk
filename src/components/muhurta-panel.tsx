@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
+import { BookingRequestForm, MyBookings } from "@/components/booking-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -220,6 +221,8 @@ export function MuhurtaPanel({ chart, paid }: { chart: Chart; paid: boolean }) {
         <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{eventLead(locale, event.id)}</p>
       </div>
 
+      {paid ? <MyBookings /> : null}
+
       {!paid ? (
         <div className="naksha-card rounded-3xl p-4">
           <p className="text-sm leading-6 text-[#d9cbb8]">{tx("subscribersOnlyNote")}</p>
@@ -311,6 +314,14 @@ export function MuhurtaPanel({ chart, paid }: { chart: Chart; paid: boolean }) {
                   ))}
                 </ul>
               ) : null}
+              <BookingRequestForm
+                eventId={event.id}
+                eventTitle={eventTitle(locale, event.id)}
+                eventDate={window.date}
+                windowLabel={`${localClock(window.start, place.timeZone, locale)} – ${localClock(window.end, place.timeZone, locale)}`}
+                placeName={placeName}
+                kundliName={chart.input.name}
+              />
             </article>
           ))
         )}
