@@ -33,10 +33,11 @@ type Props = {
   initial?: BirthInput | null;
   suggestedName?: string;
   submitLabel?: string;
+  submitDisabled?: boolean;
   onSubmit: (input: BirthInput) => void;
 };
 
-export function BirthForm({ initial, suggestedName, submitLabel, onSubmit }: Props) {
+export function BirthForm({ initial, suggestedName, submitLabel, submitDisabled, onSubmit }: Props) {
   const { locale, tx } = useLocale();
   const [name, setName] = useState(initial?.name ?? suggestedName ?? "");
   const [date, setDate] = useState(initial?.date ?? "");
@@ -110,6 +111,7 @@ export function BirthForm({ initial, suggestedName, submitLabel, onSubmit }: Pro
       setFormError(tx("needPlace"));
       return;
     }
+    if (submitDisabled) return;
     onSubmit({
       name: name.trim() || "Native",
       date,
@@ -266,8 +268,8 @@ export function BirthForm({ initial, suggestedName, submitLabel, onSubmit }: Pro
         ) : null}
       </div>
       {formError ? <p className="text-sm text-[#f0b4a8]">{formError}</p> : null}
-      <Button type="submit" className="h-12 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]">
-        {submitLabel || tx("castKundli")}
+      <Button type="submit" disabled={submitDisabled} className="h-12 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a] disabled:opacity-60">
+        {submitDisabled ? tx("subscribersOnly") : submitLabel || tx("castKundli")}
       </Button>
       <p className="text-xs leading-5 text-[#cbbba8]">
         {tx("placePrivacy")}

@@ -28,7 +28,7 @@ import { INDIAN_PLACES } from "@/lib/places";
 const QUICK_CITIES = ["New Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Mysuru", "Pune"];
 const MUHURTA_DAYS = 120;
 
-export function MuhurtaPanel({ chart }: { chart: Chart }) {
+export function MuhurtaPanel({ chart, paid }: { chart: Chart; paid: boolean }) {
   const { locale, tx } = useLocale();
   const birthPlace = placeFromChart(chart);
   const [eventId, setEventId] = useState<MuhurtaEventId>("marriage");
@@ -44,6 +44,12 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
   const [mailPlace, setMailPlace] = useState<"top" | "bottom" | "">("");
 
   useEffect(() => {
+    if (!paid) {
+      setBusy(false);
+      setReview(null);
+      setWindows([]);
+      return;
+    }
     let cancelled = false;
     const handle = window.setTimeout(() => {
       if (cancelled) return;
@@ -71,7 +77,7 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [chart, date, place, eventId, locale]);
+  }, [chart, date, place, eventId, locale, paid]);
 
   function muhurtaText(): string {
     const lines = [
@@ -219,6 +225,15 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
         <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{eventLead(locale, event.id)}</p>
       </div>
 
+      {!paid ? (
+        <div className="naksha-card rounded-3xl p-4">
+          <p className="text-sm leading-6 text-[#d9cbb8]">{tx("subscribersOnlyNote")}</p>
+          <Button type="button" disabled className="mt-3 h-12 w-full bg-[#d4b483] text-[#1a1424] disabled:opacity-60">
+            {tx("subscribersOnly")}
+          </Button>
+        </div>
+      ) : (
+      <>
       <article className="naksha-card rounded-3xl p-4">
         <p className="text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">
           {zonedDateLabel(date, place.timeZone, locale)}
@@ -317,6 +332,8 @@ export function MuhurtaPanel({ chart }: { chart: Chart }) {
           />
         ) : null}
       </div>
+      </>
+      )}
 
       <p className="text-xs leading-5 text-[#cbbba8]">
         {tx("muhurtaDisclaimer")}

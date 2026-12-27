@@ -5,6 +5,9 @@ export type PlanStatus = {
   expiresAt: string | null;
   tokensUsed: number;
   tokenLimit: number;
+  tokensLeft: number;
+  questionsLeft: number;
+  asksUsed: number;
   costInr: number;
   costLimitInr: number;
   canAsk: boolean;

@@ -5,13 +5,13 @@ import type { PlanStatus } from "@/lib/plan-status";
 export type { PlanStatus };
 
 export const PLAN_PRICE_PAISE = 9900;
-export const PLAN_DAYS = 7;
-export const TOKEN_LIMIT = 40000;
+export const PLAN_DAYS = 30;
+export const TOKEN_LIMIT = 50000;
 export const COST_LIMIT_INR = 10;
+const DEFAULT_TOKENS_PER_ASK = 1500;
 export const INR_PER_USD = 95;
 export const FREE_QUESTIONS = 1;
 
-const COST_LIMIT_USD = COST_LIMIT_INR / INR_PER_USD;
 const INPUT_USD = 1.25 / 1_000_000;
 const OUTPUT_USD = 2.5 / 1_000_000;
 
@@ -20,6 +20,7 @@ const OWNER_EMAIL = "umkbhat@gmail.com";
 type PlanRow = {
   email: string;
   free_used: number;
+  plan_started_at: string | Date | null;
   plan_expires_at: string | Date | null;
   tokens_used: number;
   cost_usd: string | number;
@@ -62,16 +63,20 @@ function toStatus(row: PlanRow): PlanStatus {
   const owner = ownerReady(row);
   const paid = owner || paidNow(row);
   const costInr = Number(row.cost_usd) * INR_PER_USD;
-  const underCap = row.tokens_used < TOKEN_LIMIT && Number(row.cost_usd) < COST_LIMIT_USD;
+  const underCap = row.tokens_used < TOKEN_LIMIT;
   const freeLeft = Math.max(0, FREE_QUESTIONS - row.free_used);
   const canAsk = owner ? true : paid ? underCap : freeLeft > 0;
+  const tokensUsed = paid || owner ? row.tokens_used : 0;
   return {
     email: row.email,
     paid,
     freeLeft: paid ? 0 : freeLeft,
     expiresAt: owner ? null : paid ? expiresAt(row.plan_expires_at)?.toISOString() ?? null : null,
-    tokensUsed: paid ? row.tokens_used : 0,
+    tokensUsed,
     tokenLimit: TOKEN_LIMIT,
+    tokensLeft: owner ? TOKEN_LIMIT : paid ? Math.max(0, TOKEN_LIMIT - row.tokens_used) : 0,
+    questionsLeft: 0,
+    asksUsed: 0,
     costInr: paid ? Math.round(costInr * 100) / 100 : 0,
     costLimitInr: COST_LIMIT_INR,
     canAsk,
@@ -82,10 +87,31 @@ function toStatus(row: PlanRow): PlanStatus {
   };
 }
 
+async function withUsage(row: PlanRow): Promise<PlanStatus> {
+  const status = toStatus(row);
+  if (!status.paid && !status.owner) return status;
+  const started = expiresAt(row.plan_started_at);
+  const asks = await sql<{ asks: number }>(
+    `select count(*)::int as asks
+     from chat_usage_events
+     where email = $1 and kind = 'ask' and ($2::timestamptz is null or created_at >= $2)`,
+    [row.email, started ? started.toISOString() : null],
+  );
+  const asksUsed = asks[0]?.asks ?? 0;
+  const average = asksUsed > 0 && row.tokens_used > 0 ? Math.max(1, Math.round(row.tokens_used / asksUsed)) : DEFAULT_TOKENS_PER_ASK;
+  const tokensLeft = status.owner ? Math.max(0, TOKEN_LIMIT - row.tokens_used) : status.tokensLeft;
+  return {
+    ...status,
+    asksUsed,
+    tokensLeft: status.owner ? tokensLeft : status.tokensLeft,
+    questionsLeft: Math.floor(tokensLeft / average),
+  };
+}
+
 async function ensurePlan(email: string): Promise<PlanRow> {
   await sql("insert into chat_plans (email) values ($1) on conflict (email) do nothing", [email]);
   const rows = await sql<PlanRow>(
-    `select email, free_used, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at
+    `select email, free_used, plan_started_at, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at
      from chat_plans where email = $1`,
     [email],
   );
@@ -105,7 +131,7 @@ export async function accountExists(email: string): Promise<boolean> {
 }
 
 export async function readPlan(email: string): Promise<PlanStatus> {
-  return toStatus(await ensurePlan(email));
+  return withUsage(await ensurePlan(email));
 }
 
 export async function reserveAsk(email: string, kind: "ask" | "translate"): Promise<PlanStatus | null> {
@@ -116,40 +142,56 @@ export async function reserveAsk(email: string, kind: "ask" | "translate"): Prom
      where email = $1
        and (reserved = 0 or updated_at < now() - interval '2 minutes')
        and (
-         (owner_verified_at is not null and email = $6)
+         (owner_verified_at is not null and email = $5)
          or (
            $2 = 'ask'
            and (
-             (plan_expires_at > now() and tokens_used < $3 and cost_usd < $4)
-             or ((plan_expires_at is null or plan_expires_at <= now()) and free_used < $5)
+             (plan_expires_at > now() and tokens_used < $3)
+             or ((plan_expires_at is null or plan_expires_at <= now()) and free_used < $4)
            )
          )
          or (
            $2 = 'translate'
            and plan_expires_at > now()
            and tokens_used < $3
-           and cost_usd < $4
          )
        )
-     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
-    [email, kind, TOKEN_LIMIT, COST_LIMIT_USD, FREE_QUESTIONS, OWNER_EMAIL],
+     returning email, free_used, plan_started_at, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
+    [email, kind, TOKEN_LIMIT, FREE_QUESTIONS, OWNER_EMAIL],
   );
-  return rows[0] ? toStatus(rows[0]) : null;
+  return rows[0] ? withUsage(rows[0]) : null;
 }
 
 export async function releaseAsk(email: string): Promise<void> {
   await sql("update chat_plans set reserved = 0, updated_at = now() where email = $1", [email]);
 }
 
-export async function recordUsage(email: string, kind: "ask" | "translate", usage: TokenUsage): Promise<PlanStatus> {
+export async function recordUsage(
+  email: string,
+  kind: "ask" | "translate",
+  usage: TokenUsage,
+  detail?: { question?: string; response?: string; locale?: string; source?: string },
+): Promise<PlanStatus> {
   const total = billedTotal(usage);
   const output = billedOutput(usage);
   const cost = usageCostUsd(usage);
   await sql(
     `insert into chat_usage_events
-      (email, kind, input_tokens, output_tokens, reasoning_tokens, total_tokens, cost_usd)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [email, kind, usage.input, output, usage.reasoning, total, cost],
+      (email, kind, input_tokens, output_tokens, reasoning_tokens, total_tokens, cost_usd, question, response, locale, source)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [
+      email,
+      kind,
+      usage.input,
+      output,
+      usage.reasoning,
+      total,
+      cost,
+      detail?.question?.slice(0, 500) ?? null,
+      detail?.response?.slice(0, 8000) ?? null,
+      detail?.locale ?? null,
+      detail?.source ?? null,
+    ],
   );
   const rows = await sql<PlanRow>(
     `update chat_plans
@@ -161,6 +203,7 @@ export async function recordUsage(email: string, kind: "ask" | "translate", usag
            then free_used + 1
            else free_used
          end,
+         questions_asked = case when $2 = 'ask' then questions_asked + 1 else questions_asked end,
          tokens_used = case
            when owner_verified_at is not null or plan_expires_at > now() then tokens_used + $3
            else tokens_used
@@ -179,11 +222,11 @@ export async function recordUsage(email: string, kind: "ask" | "translate", usag
          end,
          updated_at = now()
      where email = $1
-     returning email, free_used, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
+     returning email, free_used, plan_started_at, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
     [email, kind, total, usage.input, output, cost],
   );
   if (!rows[0]) throw new Error("Could not save token use.");
-  return toStatus(rows[0]);
+  return withUsage(rows[0]);
 }
 
 export async function activateWeek(email: string, orderId: string, paymentId: string): Promise<PlanStatus> {

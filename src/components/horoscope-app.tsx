@@ -793,7 +793,7 @@ function ChartBody({
   }
 
   if (tab === "muhurta") {
-    return <MuhurtaPanel chart={chart} />;
+    return <MuhurtaPanel chart={chart} paid={Boolean(plan?.paid)} />;
   }
 
   if (tab === "flow") {
@@ -823,6 +823,16 @@ function ChartBody({
         <TodayCard chart={chart} />
         {plan?.paid && plan.expiresAt ? (
           <p className="text-sm text-[#d9cbb8]">{tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })}</p>
+        ) : null}
+        {plan?.paid && !plan.owner ? (
+          <p className="text-sm text-[#d9cbb8]">
+            {tx("planUsage", {
+              used: plan.tokensUsed,
+              limit: plan.tokenLimit,
+              left: plan.tokensLeft,
+              questions: plan.questionsLeft,
+            })}
+          </p>
         ) : null}
         {receipt ? <p className="text-sm text-[#d9cbb8]">{receipt}</p> : null}
         {plan?.paid ? (
@@ -898,11 +908,15 @@ function ChartBody({
           <p className="text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">{selected.summary}</p>
           <h3 className="mt-1 font-heading text-2xl">{selected.title}</h3>
           <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{selected.lead}</p>
-          <div className="mt-3 space-y-3 text-base leading-7">
-            {selected.points.map((point, index) => (
-              <p key={`${selected.id}-${index}`}>{point}</p>
-            ))}
-          </div>
+          {selected.id === "marriage" && !plan?.paid ? (
+            <p className="mt-3 text-sm leading-6 text-[#d9cbb8]">{tx("subscribersOnlyNote")}</p>
+          ) : (
+            <div className="mt-3 space-y-3 text-base leading-7">
+              {selected.points.map((point, index) => (
+                <p key={`${selected.id}-${index}`}>{point}</p>
+              ))}
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -982,7 +996,12 @@ function ChartBody({
               </p>
               {plan.paid && !plan.owner ? (
                 <p className="text-xs text-[#cbbba8]">
-                  {tx("planUsage", { used: plan.tokensUsed, limit: plan.tokenLimit, cost: plan.costInr })}
+                  {tx("planUsage", {
+                    used: plan.tokensUsed,
+                    limit: plan.tokenLimit,
+                    left: plan.tokensLeft,
+                    questions: plan.questionsLeft,
+                  })}
                 </p>
               ) : null}
               {plan.ownerPending ? (

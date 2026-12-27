@@ -12,7 +12,7 @@ export function MatchPanel({ chart, paid, onBack }: { chart: Chart; paid: boolea
   const [other, setOther] = useState<BirthInput | null>(null);
 
   let result = null;
-  if (other) {
+  if (other && paid) {
     try {
       result = matchCharts(chart, buildChart(other));
     } catch {
@@ -26,15 +26,18 @@ export function MatchPanel({ chart, paid, onBack }: { chart: Chart; paid: boolea
         <p className="text-[11px] tracking-[0.18em] text-[#d4b483] uppercase">{tx("matchEyebrow")}</p>
         <h2 className="mt-1 font-heading text-2xl">{tx("matchTitle")}</h2>
         <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{tx("matchLead")}</p>
-        <p className="mt-2 text-xs leading-5 text-[#cbbba8]">{paid ? tx("matchPaidNote") : tx("matchFreeNote")}</p>
+        <p className="mt-2 text-xs leading-5 text-[#cbbba8]">{paid ? tx("matchPaidNote") : tx("subscribersOnlyNote")}</p>
       </div>
       {!other ? (
         <div className="naksha-card rounded-3xl p-4">
           <h3 className="mb-3 font-heading text-xl">{tx("matchPerson")}</h3>
+          {!paid ? <p className="mb-3 text-sm leading-6 text-[#d9cbb8]">{tx("subscribersOnlyNote")}</p> : null}
           <BirthForm
             suggestedName=""
             submitLabel={tx("matchRun")}
+            submitDisabled={!paid}
             onSubmit={(input) => {
+              if (!paid) return;
               setOther(input);
             }}
           />

@@ -106,7 +106,7 @@ export async function POST(request: Request) {
     const reserved = await reserveAsk(email, "translate");
     if (!reserved) {
       const plan = await readPlan(email);
-      return reply({ error: plan.reason === "limit" ? "This week's chat limit is used." : "Pay ₹99 for a week of chat.", plan }, 402);
+      return reply({ error: plan.reason === "limit" ? "This month's chat limit is used." : "Pay ₹99 for a month of chat.", plan }, 402);
     }
     if (await takeLimit("chat:grok", 120, 60)) {
       await releaseAsk(email);
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
       const earlier = messages.length > 24 ? messages.slice(0, -24) : [];
       const recent = messages.slice(-24);
       const translated = await translateChat(recent, LOCALE_META[locale].english);
-      const plan = await recordUsage(email, "translate", translated.usage);
+      const plan = await recordUsage(email, "translate", translated.usage, { locale, source: "grok" });
       return reply({
         messages: [...earlier.map((message) => message.text), ...translated.messages],
         usage: translated.usage,
@@ -141,18 +141,27 @@ export async function POST(request: Request) {
   }
 
   if (!grokConfigured()) {
+    const current = await readPlan(email);
+    if (!current.canAsk) {
+      return reply({
+        error: current.reason === "limit" ? "This month's chat limit is used." : "Pay ₹99 for a month of chat.",
+        plan: current,
+      }, 402);
+    }
+    const text = answerQuestion(chart, question, new Date(), locale);
+    const plan = await recordUsage(email, "ask", emptyUsage, { question, response: text, locale, source: "chart" });
     return reply({
-      text: answerQuestion(chart, question, new Date(), locale),
+      text,
       usage: emptyUsage,
       source: "chart",
-      plan: await readPlan(email),
+      plan,
     });
   }
 
   const reserved = await reserveAsk(email, "ask");
   if (!reserved) {
     const plan = await readPlan(email);
-    return reply({ error: plan.reason === "limit" ? "This week's chat limit is used." : "Pay ₹99 for a week of chat.", plan }, 402);
+    return reply({ error: plan.reason === "limit" ? "This month's chat limit is used." : "Pay ₹99 for a month of chat.", plan }, 402);
   }
 
   if (await takeLimit("chat:grok", 120, 60)) {
@@ -171,9 +180,10 @@ export async function POST(request: Request) {
       mainQuestion: focus.main ? focus.label : question,
       otherTopics: focus.others,
     });
-    const plan = await recordUsage(email, "ask", answer.usage);
+    const text = labelChatAnswer(locale, focus, answer.text);
+    const plan = await recordUsage(email, "ask", answer.usage, { question, response: text, locale, source: "grok" });
     return reply({
-      text: labelChatAnswer(locale, focus, answer.text),
+      text,
       usage: answer.usage,
       source: "grok",
       model: answer.model,
