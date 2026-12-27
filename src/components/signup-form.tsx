@@ -12,7 +12,9 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
   const { locale, tx } = useLocale();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [needsName, setNeedsName] = useState(false);
+  const [code, setCode] = useState("");
+  const [verifyToken, setVerifyToken] = useState("");
+  const [step, setStep] = useState<"email" | "code" | "name">("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [welcome, setWelcome] = useState("");
@@ -22,15 +24,21 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
     setError("");
     setBusy(true);
     try {
+      const payload =
+        step === "name"
+          ? { action: "signup", email, name, verifyToken }
+          : step === "code"
+            ? { action: "verify", email, code }
+            : { action: "start", email };
       const response = await fetch("/api/account", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          needsName ? { action: "signup", email, name } : { action: "check", email },
-        ),
+        body: JSON.stringify(payload),
       });
       const data = (await response.json()) as {
-        registered?: boolean;
+        sent?: boolean;
+        needsName?: boolean;
+        verifyToken?: string;
         name?: string;
         email?: string;
         error?: string;
@@ -41,12 +49,22 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
             ? phrase(locale, "badEmail")
             : data.error === "Enter your name."
               ? phrase(locale, "badName")
-              : tx("couldNotCheck"),
+              : data.error === "Email is not connected yet."
+                ? tx("mailNeeded")
+                : data.error === "That code did not match." || data.error === "Enter the 6-digit code."
+                  ? tx("badCode")
+                  : tx("couldNotCheck"),
         );
         return;
       }
-      if (!needsName && !data.registered) {
-        setNeedsName(true);
+      if (step === "email" && data.sent) {
+        setStep("code");
+        setWelcome(tx("codeSent"));
+        return;
+      }
+      if (data.needsName && data.verifyToken) {
+        setVerifyToken(data.verifyToken);
+        setStep("name");
         setWelcome(tx("newEmail"));
         return;
       }
@@ -70,7 +88,9 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
           value={email}
           onChange={(event) => {
             setEmail(event.target.value);
-            setNeedsName(false);
+            setStep("email");
+            setCode("");
+            setVerifyToken("");
             setWelcome("");
           }}
           placeholder={tx("emailPlaceholder")}
@@ -79,7 +99,23 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
           required
         />
       </div>
-      {needsName ? (
+      {step !== "email" ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="signup-code">{tx("emailCode")}</Label>
+          <Input
+            id="signup-code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            inputMode="numeric"
+            placeholder={tx("emailCode")}
+            className="naksha-input h-12"
+            autoComplete="one-time-code"
+            required={step === "code"}
+            disabled={step === "name"}
+          />
+        </div>
+      ) : null}
+      {step === "name" ? (
         <div className="space-y-1.5">
           <Label htmlFor="signup-name">{tx("yourName")}</Label>
           <Input
@@ -100,7 +136,7 @@ export function SignupForm({ onReady }: { onReady: (account: Account) => void })
         disabled={busy}
         className="h-12 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
       >
-        {busy ? tx("checking") : needsName ? tx("createAccount") : tx("continue")}
+        {busy ? tx("checking") : step === "name" ? tx("createAccount") : step === "code" ? tx("confirmCode") : tx("sendCode")}
       </Button>
       <p className="text-xs leading-5 text-[#cbbba8]">
         {tx("signupNote")}

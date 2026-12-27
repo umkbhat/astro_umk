@@ -1,5 +1,6 @@
 import tzlookup from "tz-lookup";
 import { searchLocalPlaces, type Place } from "@/lib/places";
+import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 type NominatimHit = {
   display_name?: string;
@@ -21,9 +22,16 @@ function validCoord(latitude: number, longitude: number) {
 }
 
 export async function GET(request: Request) {
+  const visitor = visitorId(request);
+  const reply = (body: unknown, status = 200) =>
+    withVisitorCookie(Response.json(body, { status }), request, visitor.id, visitor.fresh);
+
   const query = new URL(request.url).searchParams.get("q")?.trim().slice(0, 80) ?? "";
   if (query.length < 2) {
-    return Response.json({ places: [] satisfies Place[] });
+    return reply({ places: [] satisfies Place[] });
+  }
+  if ((await takeLimit(`places:${visitor.id}`, 30, 10)) || (await takeLimit("places:all", 240, 10))) {
+    return reply({ error: "Too many place searches. Wait a few minutes and try again.", places: [] }, 429);
   }
 
   const local = searchLocalPlaces(query);
@@ -37,12 +45,12 @@ export async function GET(request: Request) {
     const response = await fetch(endpoint, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "NakshaJyotish/1.0 (birth place lookup)",
+        "User-Agent": "GrahalipiJyotish/1.0 (birth place lookup)",
       },
       signal: AbortSignal.timeout(6000),
     });
     if (!response.ok) {
-      return Response.json({ places: local, source: "local" });
+      return reply({ places: local, source: "local" });
     }
     const hits = (await response.json()) as NominatimHit[];
     const remote: Place[] = [];
@@ -73,8 +81,8 @@ export async function GET(request: Request) {
       );
       if (!duplicate) merged.push(place);
     }
-    return Response.json({ places: merged.slice(0, 8), source: remote.length ? "mixed" : "local" });
+    return reply({ places: merged.slice(0, 8), source: remote.length ? "mixed" : "local" });
   } catch {
-    return Response.json({ places: local, source: "local" });
+    return reply({ places: local, source: "local" });
   }
 }

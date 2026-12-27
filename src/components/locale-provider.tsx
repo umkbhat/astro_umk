@@ -6,6 +6,7 @@ import { t, type UiCopy } from "@/lib/i18n/ui";
 
 type LocaleContextValue = {
   locale: Locale;
+  localeReady: boolean;
   setLocale: (locale: Locale) => void;
   tx: (key: keyof UiCopy, vars?: Record<string, string | number>) => string;
 };
@@ -33,13 +34,14 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<LocaleContextValue>(
     () => ({
       locale,
+      localeReady: ready,
       setLocale: (next) => {
         localStorage.setItem(LANG_KEY, next);
         setLocaleState(next);
       },
       tx: (key, vars) => t(locale, key, vars),
     }),
-    [locale],
+    [locale, ready],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

@@ -1,10 +1,17 @@
 {
-  "name": "Naksha Vedic kundli",
-  "short_name": "Naksha",
+  "name": "Grahalipi Vedic kundli",
+  "short_name": "Grahalipi",
   "description": "Indian horoscope from birth date, exact time, and place.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#120e18",
   "theme_color": "#120e18",
-  "lang": "en"
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/logo.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg"
+    }
+  ]
 }

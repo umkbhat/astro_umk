@@ -17,6 +17,7 @@ import {
   Noto_Nastaliq_Urdu,
   Source_Sans_3,
 } from "next/font/google";
+import { APP_NAME } from "@/lib/brand";
 import "./globals.css";
 
 const sourceSans = Source_Sans_3({
@@ -63,13 +64,13 @@ const scriptFontClass = [
   .join(" ");
 
 export const metadata: Metadata = {
-  title: "Naksha — Vedic kundli",
+  title: `${APP_NAME} — Vedic kundli`,
   description:
     "Cast a Lahiri sidereal kundli from date, exact time, and birth place, then ask about rashi, nakshatra, dasha, and remedies.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "Naksha",
+    title: APP_NAME,
     statusBarStyle: "default",
   },
 };
@@ -84,6 +85,14 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${sourceSans.variable} ${fraunces.variable} ${scriptFontClass} h-full antialiased`}>
+      <head>
+        <meta property="og:title" content={APP_NAME} />
+        <meta property="og:image" content="/og.jpg" />
+        <meta property="og:image:type" content="image/jpeg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+      </head>
       <body className="naksha-shell min-h-full font-sans text-[#f7f1e8]">{children}</body>
     </html>
   );
