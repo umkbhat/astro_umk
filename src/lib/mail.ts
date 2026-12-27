@@ -120,12 +120,13 @@ export type BookingMail = {
 };
 
 export function bookingSubject(details: BookingMail): string {
-  return `Grahalipi booking request: ${details.eventTitle} on ${details.eventDate} · ${details.accountName}`.slice(0, 180);
+  const kind = details.windowLabel === "E-Puja" ? "e-puja request" : "booking request";
+  return `Grahalipi ${kind}: ${details.eventTitle} on ${details.eventDate} · ${details.accountName}`.slice(0, 180);
 }
 
 export async function sendBookingRequest(to: string, details: BookingMail): Promise<void> {
   const lines = [
-    "A family sent a booking request.",
+    details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request.",
     "",
     `Name: ${details.accountName}`,
     `Email: ${details.accountEmail}`,
@@ -144,7 +145,7 @@ export async function sendBookingRequest(to: string, details: BookingMail): Prom
     to: [to],
     subject: bookingSubject(details),
     text: lines.join("\n"),
-    html: `<p>A family sent a booking request.</p><ul>${lines
+    html: `<p>${details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request."}</p><ul>${lines
       .slice(2, 12)
       .map((line) => `<li>${escapeHtml(line)}</li>`)
       .join("")}</ul><p><a href="${APP_URL}">Open Grahalipi</a></p>`,

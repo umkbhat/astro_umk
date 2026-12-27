@@ -1,6 +1,7 @@
 import { emailForSession, ownerInbox, ownerVerified, readPlan } from "@/lib/plan";
 import { sql } from "@/lib/db";
 import { mailConfigured, sendBookingReceipt, sendBookingRequest, type BookingMail } from "@/lib/mail";
+import { epujaById } from "@/lib/epuja";
 import { MUHURTA_EVENTS } from "@/lib/jyotish/muhurta";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
@@ -131,15 +132,19 @@ export async function POST(request: Request) {
   }
 
   if (body.action === "request") {
-    const plan = await readPlan(email);
-    if (!plan.paid) return reply({ error: "Booking requests are included with the ₹99 month." }, 402);
-    const event = MUHURTA_EVENTS.find((item) => item.id === body.eventId);
+    const epuja = epujaById(clean(body.eventId, 40));
+    const muhurta = MUHURTA_EVENTS.find((item) => item.id === body.eventId);
+    const event = epuja ?? muhurta;
+    if (!epuja) {
+      const plan = await readPlan(email);
+      if (!plan.paid) return reply({ error: "Booking requests are included with the ₹99 month." }, 402);
+    }
     const eventDate = clean(body.eventDate, 10);
     const placeName = clean(body.placeName, 80);
     const kundliName = clean(body.kundliName, 80);
     const phone = clean(body.phone, 20);
     const note = clean(body.note, 400);
-    const windowLabel = clean(body.windowLabel, 80);
+    const windowLabel = epuja ? "E-Puja" : clean(body.windowLabel, 80);
     if (!event || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || !placeName || !kundliName || !validPhone(phone)) {
       return reply({ error: "Enter the event, date, place, and a phone number." }, 400);
     }

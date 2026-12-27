@@ -10,6 +10,7 @@ import {
   ScrollText,
   Sparkles,
   CalendarDays,
+  Flame,
   Users,
   Wallet,
   Baby,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { BirthForm } from "@/components/birth-form";
 import { InsightPanels } from "@/components/insight-panels";
+import { EpujaPanel } from "@/components/epuja-panel";
 import { MuhurtaPanel } from "@/components/muhurta-panel";
 import { OwnerBookings } from "@/components/booking-panel";
 import { BirthSky } from "@/components/birth-sky";
@@ -51,7 +53,7 @@ const CHAT_LANG_KEY = "naksha.chatLang";
 const CHAT_EXTRA_KEY = "naksha.chatExtra";
 const ACCOUNT_KEY = "naksha.account";
 
-type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "match";
+type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "epuja" | "match";
 
 function loadProfile(): BirthInput | null {
   try {
@@ -595,12 +597,13 @@ export function HoroscopeApp() {
 
       {account && chart && !editing ? (
         <nav className="fixed inset-x-0 bottom-0 border-t border-[#d4b483]/20 bg-[#120e18]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-          <div className="mx-auto grid max-w-lg grid-cols-6 md:max-w-3xl">
+          <div className="mx-auto grid max-w-lg grid-cols-7 md:max-w-3xl">
             {(
               [
                 ["life", tx("home"), Home],
                 ["chart", tx("chart"), ScrollText],
                 ["muhurta", tx("muhurta"), CalendarDays],
+                ["epuja", tx("epuja"), Flame],
                 ["chat", tx("ask"), MessageCircle],
                 ["dasha", tx("periods"), Clock3],
                 ["remedies", tx("remedies"), Sparkles],
@@ -610,7 +613,7 @@ export function HoroscopeApp() {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-[10px] ${
+                className={`flex h-16 flex-col items-center justify-center gap-1 px-0.5 text-[9px] leading-tight ${
                   tab === id ? "font-semibold text-[#d4b483]" : "text-[#cbbba8]"
                 }`}
               >
@@ -802,6 +805,10 @@ function ChartBody({
     return <MuhurtaPanel chart={chart} paid={Boolean(plan?.paid)} />;
   }
 
+  if (tab === "epuja") {
+    return <EpujaPanel chart={chart} />;
+  }
+
   if (tab === "flow") {
     return (
       <ChartFlow
@@ -964,6 +971,14 @@ function ChartBody({
           <button
             type="button"
             className="naksha-card rounded-2xl px-3 py-3 text-left text-sm"
+            onClick={() => setTab("epuja")}
+          >
+            <span className="block text-[#d4b483]">{tx("epuja")}</span>
+            {tx("epujaHome")}
+          </button>
+          <button
+            type="button"
+            className="naksha-card col-span-2 rounded-2xl px-3 py-3 text-left text-sm"
             onClick={() => setTab("flow")}
           >
             <span className="block text-[#d4b483]">{tx("howItWasMade")}</span>

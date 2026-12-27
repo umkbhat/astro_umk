@@ -10,6 +10,7 @@ export type BookingView = {
   account_name: string;
   email: string;
   kundli_name: string;
+  event_id: string;
   event_title: string;
   event_date: string;
   window_label: string;
