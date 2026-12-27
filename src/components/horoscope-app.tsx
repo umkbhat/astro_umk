@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Account } from "@/lib/account";
-import { answerQuestion, chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
+import { chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
 import { buildChart, type BirthInput, type Chart } from "@/lib/jyotish/chart";
 import { formatPeriodDate } from "@/lib/jyotish/dasha";
 import { phrase } from "@/lib/i18n/phrases";
@@ -53,7 +53,9 @@ function loadProfile(): BirthInput | null {
 function loadChat(): ChatMessage[] {
   try {
     const raw = localStorage.getItem(CHAT_KEY);
-    return raw ? (JSON.parse(raw) as ChatMessage[]) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatMessage[];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -94,6 +96,7 @@ export function HoroscopeApp() {
   const [tab, setTab] = useState<Tab>("life");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [asking, setAsking] = useState(false);
   const chatEnd = useRef<HTMLDivElement>(null);
 
   if (ready && !hydrated) {
@@ -152,19 +155,55 @@ export function HoroscopeApp() {
     setTab("life");
   }
 
-  function ask(question: string) {
-    if (!chart) return;
+  async function ask(question: string) {
+    if (!chart || !profile || asking) return;
     const trimmed = question.trim();
     if (!trimmed) return;
-    const next: ChatMessage[] = [
-      ...messages,
-      { id: crypto.randomUUID(), role: "user", text: trimmed },
-      { id: crypto.randomUUID(), role: "guide", text: answerQuestion(chart, trimmed, new Date(), locale) },
-    ];
-    setMessages(next);
-    localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+    const pending: ChatMessage[] = [...messages, { id: crypto.randomUUID(), role: "user", text: trimmed }];
+    setMessages(pending);
     setDraft("");
     setTab("chat");
+    setAsking(true);
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: trimmed,
+          birth: profile,
+          locale,
+          history: messages.map((message) => ({ role: message.role, text: message.text })),
+        }),
+      });
+      const payload = (await response.json()) as {
+        text?: string;
+        error?: string;
+        usage?: ChatMessage["usage"];
+        source?: ChatMessage["source"];
+      };
+      const text = response.ok && payload.text ? payload.text : payload.error || tx("chatAskFailed");
+      const next: ChatMessage[] = [
+        ...pending,
+        {
+          id: crypto.randomUUID(),
+          role: "guide",
+          text,
+          usage: payload.usage,
+          source: payload.source,
+        },
+      ];
+      setMessages(next);
+      localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+    } catch {
+      const next: ChatMessage[] = [
+        ...pending,
+        { id: crypto.randomUUID(), role: "guide", text: tx("chatAskFailed") },
+      ];
+      setMessages(next);
+      localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+    } finally {
+      setAsking(false);
+    }
   }
 
   if (!ready || !hydrated) {
@@ -261,6 +300,7 @@ export function HoroscopeApp() {
             draft={draft}
             setDraft={setDraft}
             ask={ask}
+            asking={asking}
           />
         ) : null}
 
@@ -310,6 +350,7 @@ function ChartBody({
   draft,
   setDraft,
   ask,
+  asking,
 }: {
   chart: Chart;
   tab: Tab;
@@ -319,6 +360,7 @@ function ChartBody({
   draft: string;
   setDraft: (value: string) => void;
   ask: (question: string) => void;
+  asking: boolean;
 }) {
   const { locale, tx } = useLocale();
   const reading = buildReading(chart, new Date(), locale);
@@ -461,6 +503,11 @@ function ChartBody({
       <section className="flex min-h-[70dvh] flex-col">
         <div className="naksha-card rounded-2xl px-3 py-2">
           <p className="text-sm text-[#d9cbb8]">{localizedSummary(chart, locale)}</p>
+          <p className="mt-1 text-xs text-[#cbbba8]">
+            {tx("chatSessionTokens", {
+              total: messages.reduce((sum, message) => sum + (message.usage?.total ?? 0), 0),
+            })}
+          </p>
         </div>
         <div className="mt-3 flex-1 space-y-3">
           {messages.length === 0 ? (
@@ -478,8 +525,24 @@ function ChartBody({
               }`}
             >
               {message.text}
+              {message.role === "guide" && message.usage ? (
+                <p className="mt-2 text-xs text-[#cbbba8]">
+                  {tx("chatTokens", {
+                    total: message.usage.total,
+                    input: message.usage.input,
+                    output: message.usage.output,
+                  })}
+                  {message.usage.reasoning > 0
+                    ? ` · ${tx("chatReasoningTokens", { reasoning: message.usage.reasoning })}`
+                    : ""}
+                  {message.source === "chart" ? ` · ${tx("chatFallbackNote")}` : ""}
+                </p>
+              ) : null}
             </article>
           ))}
+          {asking ? (
+            <p className="naksha-card mr-4 rounded-2xl px-3 py-2.5 text-sm text-[#d9cbb8]">{tx("chatThinking")}</p>
+          ) : null}
           <div ref={chatEnd} />
         </div>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
@@ -488,6 +551,7 @@ function ChartBody({
               key={suggestion}
               type="button"
               className="shrink-0 rounded-full border border-[#d4b483]/35 bg-[#1a1424] px-3 py-2 text-sm"
+              disabled={asking}
               onClick={() => ask(suggestion)}
             >
               {suggestion}
@@ -514,7 +578,11 @@ function ChartBody({
             className="naksha-input min-h-12"
             rows={2}
           />
-          <Button type="submit" className="h-12 bg-[#d4b483] px-4 text-[#1a1424] hover:bg-[#e4c89a]">
+          <Button
+            type="submit"
+            disabled={asking}
+            className="h-12 bg-[#d4b483] px-4 text-[#1a1424] hover:bg-[#e4c89a]"
+          >
             {tx("ask")}
           </Button>
         </form>

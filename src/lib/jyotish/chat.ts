@@ -8,10 +8,19 @@ import { flowAnswer } from "./flow";
 import { buildReading, lifeAreas, localizedYogas, nakshatraBlurb } from "./interpret";
 import { formatPeriodDate } from "./dasha";
 
+export type ChatUsage = {
+  input: number;
+  output: number;
+  reasoning: number;
+  total: number;
+};
+
 export type ChatMessage = {
   id: string;
   role: "user" | "guide";
   text: string;
+  usage?: ChatUsage;
+  source?: "grok" | "chart";
 };
 
 export function chatSuggestions(locale: Locale = "en"): string[] {

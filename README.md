@@ -1,6 +1,6 @@
 # Naksha
 
-Naksha is a mobile-friendly Vedic horoscope app. It casts a kundli from date of birth, exact time, and birth place, then answers questions in chat.
+Naksha is a mobile-friendly Vedic horoscope app. It casts a kundli from date of birth, exact time, and birth place, then answers questions in chat. When `XAI_API_KEY` is set, chat asks Grok for a detailed answer from a compact chart summary. Each answer and the current chat show the tokens used. Without that key, chat falls back to the chart rules and reports 0 LLM tokens.
 
 The chart uses:
 
@@ -29,6 +29,8 @@ npm run dev
 ```
 
 Open the local URL shown in the terminal. On iPhone or Android, use the same site in the browser, or add it to the home screen.
+
+For Grok chat, set `XAI_API_KEY` from the Grok Console API keys page. The published app reads the same name from App Secrets. The key stays on the server.
 
 ## Scripts
 
