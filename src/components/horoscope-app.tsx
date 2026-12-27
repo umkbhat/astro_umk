@@ -806,7 +806,7 @@ function ChartBody({
   }
 
   if (tab === "epuja") {
-    return <EpujaPanel chart={chart} />;
+    return <EpujaPanel />;
   }
 
   if (tab === "flow") {

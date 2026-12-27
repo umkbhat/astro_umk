@@ -8,17 +8,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/components/locale-provider";
 import type { BookingView } from "@/components/booking-panel";
 import { EPUJA_LANGUAGES, EPUJAS, type EpujaId } from "@/lib/epuja";
-import type { Chart } from "@/lib/jyotish/chart";
 
-export function EpujaPanel({ chart }: { chart: Chart }) {
+export function EpujaPanel() {
   const { tx } = useLocale();
   const [pujaId, setPujaId] = useState<EpujaId>("epuja-ganapati");
   const [eventName, setEventName] = useState("Ganapati puja");
   const [details, setDetails] = useState("");
   const [language, setLanguage] = useState("Kannada");
   const [otherLanguage, setOtherLanguage] = useState("");
+  const [forName, setForName] = useState("");
   const [date, setDate] = useState("");
-  const [placeName, setPlaceName] = useState(chart.input.placeName);
+  const [expectedTime, setExpectedTime] = useState("");
+  const [placeName, setPlaceName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,9 +95,10 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
               language: chosenLanguage,
               details,
               eventDate: date,
+              expectedTime,
               windowLabel: "E-Puja",
               placeName,
-              kundliName: chart.input.name,
+              kundliName: forName,
               phone,
               note,
             }),
@@ -109,9 +111,12 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
               }
               setMessage(payload.mailed ? tx("epujaSent") : tx("epujaSaved"));
               setDetails("");
+              setForName("");
               setDate("");
+              setExpectedTime("");
               setPhone("");
               setNote("");
+              setPlaceName("");
               window.dispatchEvent(new Event("grahalipi-bookings"));
             })
             .catch(() => setMessage(tx("bookingFailed")))
@@ -167,6 +172,15 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
           </div>
         ) : null}
         <div className="space-y-1">
+          <Label htmlFor="epuja-for" className="text-[#d9cbb8]">{tx("epujaFor")}</Label>
+          <Input
+            id="epuja-for"
+            value={forName}
+            onChange={(event) => setForName(event.target.value)}
+            className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+          />
+        </div>
+        <div className="space-y-1">
           <Label htmlFor="epuja-date" className="text-[#d9cbb8]">{tx("epujaDate")}</Label>
           <Input
             id="epuja-date"
@@ -177,12 +191,24 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="epuja-place" className="text-[#d9cbb8]">{tx("epujaPlace")}</Label>
+          <Label htmlFor="epuja-time" className="text-[#d9cbb8]">{tx("bookingTime")}</Label>
           <Input
+            id="epuja-time"
+            type="time"
+            value={expectedTime}
+            onChange={(event) => setExpectedTime(event.target.value)}
+            required
+            className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="epuja-place" className="text-[#d9cbb8]">{tx("epujaPlace")}</Label>
+          <Textarea
             id="epuja-place"
             value={placeName}
             onChange={(event) => setPlaceName(event.target.value)}
-            className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+            required
+            className="min-h-20 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
           />
         </div>
         <div className="space-y-1">
@@ -216,6 +242,7 @@ export function EpujaPanel({ chart }: { chart: Chart }) {
           <article key={booking.id} className="naksha-card rounded-2xl p-3 text-sm leading-6">
             <p>
               {booking.event_title} · {booking.event_date}
+              {booking.expected_time ? ` · ${booking.expected_time}` : ""}
             </p>
             {booking.event_language ? <p className="text-[#d9cbb8]">{booking.event_language}</p> : null}
             {booking.event_details ? <p>{booking.event_details}</p> : null}

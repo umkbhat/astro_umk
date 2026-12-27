@@ -21,6 +21,8 @@ type BookingRow = {
   note: string;
   event_language: string;
   event_details: string;
+  expected_time: string;
+  visit_address: string;
   status: string;
   owner_note: string | null;
   created_at: string | Date;
@@ -39,6 +41,11 @@ function refuseCrossSite(request: Request): Response | null {
 
 function clean(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function isBangalore(place: string): boolean {
+  const name = place.trim().toLowerCase();
+  return name === "bangalore" || name === "bengaluru" || name.startsWith("bangalore,") || name.startsWith("bengaluru,");
 }
 
 function validPhone(phone: string): boolean {
@@ -60,11 +67,13 @@ function mailDetails(row: BookingRow): BookingMail {
     note: row.note,
     language: row.event_language,
     details: row.event_details,
+    expectedTime: row.expected_time,
+    visitAddress: row.visit_address,
   };
 }
 
 const BOOKING_COLUMNS = `b.id, b.email, b.account_name, b.kundli_name, b.event_id, b.event_title, b.event_date,
-  b.window_label, b.place_name, b.phone, b.note, b.event_language, b.event_details, b.status, b.owner_note, b.created_at`;
+  b.window_label, b.place_name, b.phone, b.note, b.event_language, b.event_details, b.expected_time, b.visit_address, b.status, b.owner_note, b.created_at`;
 
 async function listBookings(email: string, owner: boolean): Promise<BookingRow[]> {
   if (owner) {
@@ -121,6 +130,8 @@ export async function POST(request: Request) {
     eventName?: string;
     language?: string;
     details?: string;
+    expectedTime?: string;
+    visitAddress?: string;
     id?: string;
     amountInr?: number;
     ownerNote?: string;
@@ -147,7 +158,8 @@ export async function POST(request: Request) {
       if (!plan.paid) return reply({ error: "Booking requests are included with the ₹99 month." }, 402);
     }
     const eventDate = clean(body.eventDate, 10);
-    const placeName = clean(body.placeName, 80);
+    const placeName = clean(body.placeName, epuja ? 300 : 80);
+    const visitAddress = epuja ? placeName : clean(body.visitAddress, 300);
     const kundliName = clean(body.kundliName, 80);
     const phone = clean(body.phone, 20);
     const note = clean(body.note, 400);
@@ -155,8 +167,18 @@ export async function POST(request: Request) {
     const language = epuja ? clean(body.language, 40) : "";
     const details = epuja ? clean(body.details, 800) : "";
     const windowLabel = epuja ? "E-Puja" : clean(body.windowLabel, 80);
+    const expectedTime = clean(body.expectedTime, 5);
     if (!event || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || !placeName || !kundliName || !validPhone(phone)) {
       return reply({ error: "Enter the event, date, place, and a phone number." }, 400);
+    }
+    if (!/^\d{2}:\d{2}$/.test(expectedTime)) {
+      return reply({ error: "Enter the expected time." }, 400);
+    }
+    if (visitAddress.length < 8) {
+      return reply({ error: epuja ? "Enter the exact location." : "Enter the exact location for the priest visit." }, 400);
+    }
+    if (!epuja && !isBangalore(placeName)) {
+      return reply({ error: "In-person priest visits are available in Bangalore only." }, 400);
     }
     if (epuja && (!eventName || !language || !details)) {
       return reply({ error: "Enter the language, event name, and exact details." }, 400);
@@ -166,10 +188,10 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     const rows = await sql<BookingRow>(
       `insert into booking_requests
-        (id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, event_language, event_details)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-       returning id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, event_language, event_details, status, owner_note, created_at, null::text as due_id, null::int as amount_inr, null::text as due_status`,
-      [id, email, account[0].name, kundliName, event.id, eventName, eventDate, windowLabel, placeName, phone, note, language, details],
+        (id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, event_language, event_details, expected_time, visit_address)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       returning id, email, account_name, kundli_name, event_id, event_title, event_date, window_label, place_name, phone, note, event_language, event_details, expected_time, visit_address, status, owner_note, created_at, null::text as due_id, null::int as amount_inr, null::text as due_status`,
+      [id, email, account[0].name, kundliName, event.id, eventName, eventDate, windowLabel, placeName, phone, note, language, details, expectedTime, visitAddress],
     );
     const row = rows[0];
     if (!row) return reply({ error: "Could not save this booking." }, 500);

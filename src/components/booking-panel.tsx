@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/components/locale-provider";
 
 export type BookingView = {
@@ -19,10 +20,17 @@ export type BookingView = {
   note: string;
   event_language: string;
   event_details: string;
+  expected_time: string;
+  visit_address: string;
   status: string;
   amount_inr: number | null;
   due_status: string | null;
 };
+
+function isBangalorePlace(place: string): boolean {
+  const name = place.trim().toLowerCase();
+  return name === "bangalore" || name === "bengaluru" || name.startsWith("bangalore,") || name.startsWith("bengaluru,");
+}
 
 export function BookingRequestForm({
   eventId,
@@ -42,9 +50,16 @@ export function BookingRequestForm({
   const { tx } = useLocale();
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("");
+  const [expectedTime, setExpectedTime] = useState("");
+  const [visitAddress, setVisitAddress] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const bangalore = isBangalorePlace(placeName);
+
+  if (!bangalore) {
+    return <p className="mt-3 text-sm leading-6 text-[#d9cbb8]">{tx("bookingBangaloreOnly")}</p>;
+  }
 
   if (!open) {
     return (
@@ -80,6 +95,8 @@ export function BookingRequestForm({
             placeName,
             kundliName,
             phone,
+            expectedTime,
+            visitAddress,
             note,
           }),
         })
@@ -104,6 +121,23 @@ export function BookingRequestForm({
         value={phone}
         onChange={(event) => setPhone(event.target.value)}
         placeholder={tx("bookingPhone")}
+        className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+      />
+      <p className="text-sm text-[#d9cbb8]">{tx("bookingAddress")}</p>
+      <Textarea
+        value={visitAddress}
+        onChange={(event) => setVisitAddress(event.target.value)}
+        placeholder={tx("bookingAddressHint")}
+        required
+        className="min-h-20 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
+      />
+      <p className="text-sm text-[#d9cbb8]">{tx("bookingTime")}</p>
+      <Input
+        type="time"
+        value={expectedTime}
+        onChange={(event) => setExpectedTime(event.target.value)}
+        aria-label={tx("bookingTime")}
+        required
         className="h-11 border-[#d4b483]/30 bg-[#1a1424] text-[#f4efe6]"
       />
       <Input
@@ -152,7 +186,7 @@ export function MyBookings() {
             {booking.event_title} · {booking.event_date}
           </p>
           <p className="text-[#d9cbb8]">
-            {booking.place_name} · {booking.status}
+            {booking.visit_address || booking.place_name} · {booking.expected_time || "—"} · {booking.status}
           </p>
         </article>
       ))}
@@ -203,7 +237,9 @@ export function OwnerBookings() {
           </p>
           <p className="text-[#d9cbb8]">
             {booking.kundli_name} · {booking.place_name} · {booking.window_label || "—"}
+            {booking.expected_time ? ` · ${booking.expected_time}` : ""}
           </p>
+          {booking.visit_address ? <p>{booking.visit_address}</p> : null}
           {booking.event_language ? <p>{booking.event_language}</p> : null}
           {booking.event_details ? <p>{booking.event_details}</p> : null}
           {booking.note ? <p>{booking.note}</p> : null}

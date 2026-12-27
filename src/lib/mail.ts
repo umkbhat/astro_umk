@@ -119,6 +119,8 @@ export type BookingMail = {
   note: string;
   language: string;
   details: string;
+  expectedTime: string;
+  visitAddress: string;
 };
 
 export function bookingSubject(details: BookingMail): string {
@@ -133,13 +135,15 @@ export async function sendBookingRequest(to: string, details: BookingMail): Prom
     `Name: ${details.accountName}`,
     `Email: ${details.accountEmail}`,
     `Phone: ${details.phone}`,
-    `Kundli: ${details.kundliName}`,
+    `${details.windowLabel === "E-Puja" ? "For" : "Kundli"}: ${details.kundliName}`,
     `Event: ${details.eventTitle}`,
     `Language: ${details.language || "Not set"}`,
     `Details: ${details.details || "None"}`,
     `Date: ${details.eventDate}`,
     `Time: ${details.windowLabel || "Not set"}`,
+    `Expected time: ${details.expectedTime || "Not set"}`,
     `Place: ${details.placeName}`,
+    `Exact location: ${details.visitAddress || details.placeName}`,
     `Note: ${details.note || "None"}`,
     `Request: ${details.requestId}`,
     "",
@@ -150,7 +154,7 @@ export async function sendBookingRequest(to: string, details: BookingMail): Prom
     subject: bookingSubject(details),
     text: lines.join("\n"),
     html: `<p>${details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request."}</p><ul>${lines
-      .slice(2, 14)
+      .slice(2, 16)
       .map((line) => `<li>${escapeHtml(line)}</li>`)
       .join("")}</ul><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
   });
@@ -163,7 +167,9 @@ export async function sendBookingReceipt(to: string, details: BookingMail): Prom
     `Event: ${details.eventTitle}`,
     `Date: ${details.eventDate}`,
     `Time: ${details.windowLabel || "Not set"}`,
+    `Expected time: ${details.expectedTime || "Not set"}`,
     `Place: ${details.placeName}`,
+    `Exact location: ${details.visitAddress || details.placeName}`,
     "",
     "We will confirm this request. The priest is paid directly.",
     "",
