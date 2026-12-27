@@ -37,6 +37,8 @@ import { currentTransits } from "@/lib/jyotish/transits";
 
 const PROFILE_KEY = "naksha.profile";
 const CHAT_KEY = "naksha.chat";
+const CHAT_LANG_KEY = "naksha.chatLang";
+const CHAT_EXTRA_KEY = "naksha.chatExtra";
 const ACCOUNT_KEY = "naksha.account";
 
 type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta";
@@ -87,7 +89,7 @@ function serverReady() {
 }
 
 export function HoroscopeApp() {
-  const { locale, tx } = useLocale();
+  const { locale, localeReady, tx } = useLocale();
   const ready = useSyncExternalStore(subscribeStorage, clientReady, serverReady);
   const [account, setAccount] = useState<Account | null>(null);
   const [profile, setProfile] = useState<BirthInput | null>(null);
@@ -97,7 +99,10 @@ export function HoroscopeApp() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [extraTokens, setExtraTokens] = useState(0);
   const chatEnd = useRef<HTMLDivElement>(null);
+  const translateSeq = useRef(0);
 
   if (ready && !hydrated) {
     const saved = loadProfile();
@@ -105,8 +110,70 @@ export function HoroscopeApp() {
     setAccount(loadAccount());
     setProfile(saved);
     setMessages(loadChat());
+    setExtraTokens(Number(localStorage.getItem(CHAT_EXTRA_KEY) || "0") || 0);
     setEditing(!saved);
   }
+
+  useEffect(() => {
+    if (!hydrated || !localeReady || asking) return;
+    if (messages.length === 0) {
+      localStorage.setItem(CHAT_LANG_KEY, locale);
+      return;
+    }
+    const savedLang = localStorage.getItem(CHAT_LANG_KEY);
+    if (savedLang === locale) return;
+    if (!savedLang && locale === "en") {
+      localStorage.setItem(CHAT_LANG_KEY, "en");
+      return;
+    }
+    const seq = ++translateSeq.current;
+    const timer = window.setTimeout(() => {
+      setTranslating(true);
+      fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "translate",
+          locale,
+          messages: messages.slice(-40).map((message) => ({ role: message.role, text: message.text })),
+        }),
+      })
+        .then(async (response) => {
+          const payload = (await response.json()) as {
+            messages?: string[];
+            usage?: ChatMessage["usage"];
+            source?: ChatMessage["source"];
+            error?: string;
+          };
+          if (translateSeq.current !== seq) return;
+          const recent = messages.slice(-40);
+          if (!response.ok || payload.source !== "grok" || !payload.messages || payload.messages.length !== recent.length) {
+            return;
+          }
+          const translated = recent.map((message, index) => ({ ...message, text: payload.messages![index] }));
+          const next = [...messages.slice(0, messages.length - recent.length), ...translated];
+          setMessages(next);
+          localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+          localStorage.setItem(CHAT_LANG_KEY, locale);
+          const added = payload.usage?.total ?? 0;
+          if (added > 0) {
+            setExtraTokens((tokens) => {
+              const total = tokens + added;
+              localStorage.setItem(CHAT_EXTRA_KEY, String(total));
+              return total;
+            });
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (translateSeq.current === seq) setTranslating(false);
+        });
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      translateSeq.current += 1;
+    };
+  }, [asking, hydrated, locale, localeReady, messages]);
 
   const chartState = useMemo(() => {
     if (!profile) return { chart: null as Chart | null, error: "" };
@@ -139,6 +206,9 @@ export function HoroscopeApp() {
     localStorage.removeItem(ACCOUNT_KEY);
     localStorage.removeItem(PROFILE_KEY);
     localStorage.removeItem(CHAT_KEY);
+    localStorage.removeItem(CHAT_LANG_KEY);
+    localStorage.removeItem(CHAT_EXTRA_KEY);
+    setExtraTokens(0);
     setAccount(null);
     setProfile(null);
     setMessages([]);
@@ -149,6 +219,9 @@ export function HoroscopeApp() {
   function saveProfile(input: BirthInput) {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(input));
     localStorage.removeItem(CHAT_KEY);
+    localStorage.removeItem(CHAT_LANG_KEY);
+    localStorage.removeItem(CHAT_EXTRA_KEY);
+    setExtraTokens(0);
     setProfile(input);
     setMessages([]);
     setEditing(false);
@@ -156,7 +229,7 @@ export function HoroscopeApp() {
   }
 
   async function ask(question: string) {
-    if (!chart || !profile || asking) return;
+    if (!chart || !profile || asking || translating) return;
     const trimmed = question.trim();
     if (!trimmed) return;
     const pending: ChatMessage[] = [...messages, { id: crypto.randomUUID(), role: "user", text: trimmed }];
@@ -194,6 +267,7 @@ export function HoroscopeApp() {
       ];
       setMessages(next);
       localStorage.setItem(CHAT_KEY, JSON.stringify(next));
+      localStorage.setItem(CHAT_LANG_KEY, locale);
     } catch {
       const next: ChatMessage[] = [
         ...pending,
@@ -300,7 +374,9 @@ export function HoroscopeApp() {
             draft={draft}
             setDraft={setDraft}
             ask={ask}
-            asking={asking}
+            asking={asking || translating}
+            extraTokens={extraTokens}
+            translating={translating}
           />
         ) : null}
 
@@ -351,6 +427,8 @@ function ChartBody({
   setDraft,
   ask,
   asking,
+  extraTokens,
+  translating,
 }: {
   chart: Chart;
   tab: Tab;
@@ -361,6 +439,8 @@ function ChartBody({
   setDraft: (value: string) => void;
   ask: (question: string) => void;
   asking: boolean;
+  extraTokens: number;
+  translating: boolean;
 }) {
   const { locale, tx } = useLocale();
   const reading = buildReading(chart, new Date(), locale);
@@ -505,7 +585,7 @@ function ChartBody({
           <p className="text-sm text-[#d9cbb8]">{localizedSummary(chart, locale)}</p>
           <p className="mt-1 text-xs text-[#cbbba8]">
             {tx("chatSessionTokens", {
-              total: messages.reduce((sum, message) => sum + (message.usage?.total ?? 0), 0),
+              total: extraTokens + messages.reduce((sum, message) => sum + (message.usage?.total ?? 0), 0),
             })}
           </p>
         </div>
@@ -541,7 +621,9 @@ function ChartBody({
             </article>
           ))}
           {asking ? (
-            <p className="naksha-card mr-4 rounded-2xl px-3 py-2.5 text-sm text-[#d9cbb8]">{tx("chatThinking")}</p>
+            <p className="naksha-card mr-4 rounded-2xl px-3 py-2.5 text-sm text-[#d9cbb8]">
+              {tx(translating ? "chatTranslating" : "chatThinking")}
+            </p>
           ) : null}
           <div ref={chatEnd} />
         </div>

@@ -1,5 +1,5 @@
 import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/locale";
-import { askGrok, grokConfigured, type ChatTurn, type TokenUsage } from "@/lib/llm";
+import { askGrok, grokConfigured, translateChat, type ChatTurn, type TokenUsage } from "@/lib/llm";
 import { buildChart, type BirthInput } from "@/lib/jyotish/chart";
 import { chartBrief } from "@/lib/jyotish/chart-brief";
 import { answerQuestion } from "@/lib/jyotish/chat";
@@ -38,6 +38,18 @@ function validBirth(value: unknown): value is BirthInput {
   );
 }
 
+function readTranslateMessages(value: unknown): ChatTurn[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is ChatTurn => {
+      if (!item || typeof item !== "object") return false;
+      const turn = item as ChatTurn;
+      return (turn.role === "user" || turn.role === "guide") && typeof turn.text === "string" && turn.text.trim().length > 0;
+    })
+    .slice(-40)
+    .map((turn) => ({ role: turn.role, text: turn.text.slice(0, 1800) }));
+}
+
 function readHistory(value: unknown): ChatTurn[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -64,18 +76,41 @@ export async function POST(request: Request) {
     return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
   }
 
-  let body: { question?: string; birth?: unknown; locale?: string; history?: unknown };
+  let body: { action?: string; question?: string; birth?: unknown; locale?: string; history?: unknown; messages?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return reply({ error: "Ask a question." }, 400);
   }
 
+  const locale = LOCALES.includes(body.locale as Locale) ? (body.locale as Locale) : "en";
+
+  if (body.action === "translate") {
+    const messages = readTranslateMessages(body.messages);
+    if (messages.length === 0) return reply({ error: "Ask a question." }, 400);
+    if (!grokConfigured()) {
+      return reply({ messages: messages.map((message) => message.text), usage: emptyUsage, source: "chart" });
+    }
+    if (await takeLimit("chat:grok", 120, 60)) {
+      return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
+    }
+    try {
+      const earlier = messages.length > 24 ? messages.slice(0, -24) : [];
+      const recent = messages.slice(-24);
+      const translated = await translateChat(recent, LOCALE_META[locale].english);
+      return reply({
+        messages: [...earlier.map((message) => message.text), ...translated.messages],
+        usage: translated.usage,
+        source: "grok",
+      });
+    } catch {
+      return reply({ error: "Could not get an answer. Try again." }, 502);
+    }
+  }
+
   const question = (body.question ?? "").trim().slice(0, 500);
   if (!question) return reply({ error: "Ask a question." }, 400);
   if (!validBirth(body.birth)) return reply({ error: "Birth details are incomplete." }, 400);
-
-  const locale = LOCALES.includes(body.locale as Locale) ? (body.locale as Locale) : "en";
 
   let chart;
   try {
