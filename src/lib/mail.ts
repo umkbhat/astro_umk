@@ -106,6 +106,82 @@ export async function sendOwnerCode(to: string, code: string): Promise<void> {
   });
 }
 
+export type BookingMail = {
+  requestId: string;
+  accountName: string;
+  accountEmail: string;
+  kundliName: string;
+  eventTitle: string;
+  eventDate: string;
+  windowLabel: string;
+  placeName: string;
+  phone: string;
+  note: string;
+  language: string;
+  details: string;
+  expectedTime: string;
+  visitAddress: string;
+};
+
+export function bookingSubject(details: BookingMail): string {
+  const kind = details.windowLabel === "E-Puja" ? "e-puja request" : "booking request";
+  return `Grahalipi ${kind}: ${details.eventTitle} on ${details.eventDate} · ${details.accountName}`.slice(0, 180);
+}
+
+export async function sendBookingRequest(to: string, details: BookingMail): Promise<void> {
+  const lines = [
+    details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request.",
+    "",
+    `Name: ${details.accountName}`,
+    `Email: ${details.accountEmail}`,
+    `Phone: ${details.phone}`,
+    `${details.windowLabel === "E-Puja" ? "For" : "Kundli"}: ${details.kundliName}`,
+    `Event: ${details.eventTitle}`,
+    `Language: ${details.language || "Not set"}`,
+    `Details: ${details.details || "None"}`,
+    `Date: ${details.eventDate}`,
+    `Time: ${details.windowLabel || "Not set"}`,
+    `Expected time: ${details.expectedTime || "Not set"}`,
+    `Place: ${details.placeName}`,
+    `Exact location: ${details.visitAddress || details.placeName}`,
+    `Note: ${details.note || "None"}`,
+    `Request: ${details.requestId}`,
+    "",
+    `Open Grahalipi: ${APP_URL}`,
+  ];
+  await postEmail({
+    to: [to],
+    subject: bookingSubject(details),
+    text: lines.join("\n"),
+    html: `<p>${details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request."}</p><ul>${lines
+      .slice(2, 16)
+      .map((line) => `<li>${escapeHtml(line)}</li>`)
+      .join("")}</ul><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
+  });
+}
+
+export async function sendBookingReceipt(to: string, details: BookingMail): Promise<void> {
+  const text = [
+    "Grahalipi received your booking request.",
+    "",
+    `Event: ${details.eventTitle}`,
+    `Date: ${details.eventDate}`,
+    `Time: ${details.windowLabel || "Not set"}`,
+    `Expected time: ${details.expectedTime || "Not set"}`,
+    `Place: ${details.placeName}`,
+    `Exact location: ${details.visitAddress || details.placeName}`,
+    "",
+    "We will confirm this request. The priest is paid directly.",
+    "",
+    `Open Grahalipi: ${APP_URL}`,
+  ].join("\n");
+  await postEmail({
+    to: [to],
+    subject: `Grahalipi received your ${details.eventTitle} request`,
+    text,
+  });
+}
+
 export async function sendDashaReminder(to: string, lines: string[]): Promise<void> {
   const text = ["A dasha change is coming up.", "", ...lines, "", `Open Grahalipi: ${APP_URL}`].join("\n");
   await postEmail({

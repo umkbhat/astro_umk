@@ -10,13 +10,19 @@ import {
   ScrollText,
   Sparkles,
   CalendarDays,
+  Flame,
   Users,
   Wallet,
   Baby,
   Activity,
 } from "lucide-react";
 import { BirthForm } from "@/components/birth-form";
+import { InsightPanels } from "@/components/insight-panels";
+import { EpujaPanel } from "@/components/epuja-panel";
 import { MuhurtaPanel } from "@/components/muhurta-panel";
+import { OwnerBookings } from "@/components/booking-panel";
+import { FeedbackPanel } from "@/components/feedback-panel";
+import { BirthSky } from "@/components/birth-sky";
 import { KundliChart } from "@/components/kundli-chart";
 import { ChartFlow, JourneyIntro } from "@/components/reading-flow";
 import { LanguagePicker } from "@/components/language-picker";
@@ -32,6 +38,7 @@ import type { PlanStatus } from "@/lib/plan-status";
 import { chatSuggestions, type ChatMessage } from "@/lib/jyotish/chat";
 import { buildChart, type BirthInput, type Chart } from "@/lib/jyotish/chart";
 import { formatPeriodDate } from "@/lib/jyotish/dasha";
+import { currentPratyantar, pratyantars } from "@/lib/jyotish/insights";
 import { phrase } from "@/lib/i18n/phrases";
 import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "@/lib/i18n/panchang";
 import { grahaName, nakshatraName, rashiName } from "@/lib/i18n/terms";
@@ -47,7 +54,7 @@ const CHAT_LANG_KEY = "naksha.chatLang";
 const CHAT_EXTRA_KEY = "naksha.chatExtra";
 const ACCOUNT_KEY = "naksha.account";
 
-type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "match";
+type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "epuja" | "match";
 
 function loadProfile(): BirthInput | null {
   try {
@@ -368,6 +375,7 @@ export function HoroscopeApp() {
       });
       const payload = (await response.json()) as {
         text?: string;
+        facts?: string[];
         error?: string;
         usage?: ChatMessage["usage"];
         source?: ChatMessage["source"];
@@ -383,6 +391,7 @@ export function HoroscopeApp() {
           text,
           usage: payload.usage,
           source: payload.source,
+          facts: payload.facts,
         },
       ];
       setMessages(next);
@@ -410,11 +419,11 @@ export function HoroscopeApp() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col text-[#f7f1e8] md:max-w-3xl">
-      <header className="px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
+      <header className="border-b border-[#e4c48a]/15 px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl" />
+            <img src="/logo.svg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl ring-1 ring-[#e4c48a]/40" />
             <div className="min-w-0">
             <p className="text-[11px] tracking-[0.22em] text-[#d4b483] uppercase">{locale === "en" ? "Vedic kundli" : tx("chart")}</p>
             <h1 className="mt-1 font-heading text-4xl leading-none">{APP_NAME}</h1>
@@ -453,7 +462,39 @@ export function HoroscopeApp() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 py-4 pb-32">
+      {account && chart && !editing ? (
+        <nav className="naksha-tabs" aria-label="Sections">
+          <div className="naksha-tabs-inner">
+            {(
+              [
+                ["life", tx("home"), Home],
+                ["chart", tx("chart"), ScrollText],
+                ["muhurta", tx("muhurta"), CalendarDays],
+                ["epuja", tx("epuja"), Flame],
+                ["chat", tx("ask"), MessageCircle],
+                ["dasha", tx("periods"), Clock3],
+                ["remedies", tx("remedies"), Sparkles],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setTab(id)}
+                  className={active ? "naksha-tab is-active" : "naksha-tab"}
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      ) : null}
+
+      <main className="flex-1 px-4 py-4 pb-36 md:pb-8">
         {!account ? (
           <section className="naksha-card rounded-3xl p-4">
             <h2 className="font-heading text-2xl">{tx("signUp")}</h2>
@@ -587,34 +628,6 @@ export function HoroscopeApp() {
         ) : null}
       </main>
 
-      {account && chart && !editing ? (
-        <nav className="fixed inset-x-0 bottom-0 border-t border-[#d4b483]/20 bg-[#120e18]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-          <div className="mx-auto grid max-w-lg grid-cols-6 md:max-w-3xl">
-            {(
-              [
-                ["life", tx("home"), Home],
-                ["chart", tx("chart"), ScrollText],
-                ["muhurta", tx("muhurta"), CalendarDays],
-                ["chat", tx("ask"), MessageCircle],
-                ["dasha", tx("periods"), Clock3],
-                ["remedies", tx("remedies"), Sparkles],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-[10px] ${
-                  tab === id ? "font-semibold text-[#d4b483]" : "text-[#cbbba8]"
-                }`}
-              >
-                <Icon className="size-4" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </nav>
-      ) : null}
     </div>
   );
 }
@@ -796,6 +809,10 @@ function ChartBody({
     return <MuhurtaPanel chart={chart} paid={Boolean(plan?.paid)} />;
   }
 
+  if (tab === "epuja") {
+    return <EpujaPanel />;
+  }
+
   if (tab === "flow") {
     return (
       <ChartFlow
@@ -821,6 +838,8 @@ function ChartBody({
     return (
       <section className="space-y-4">
         <TodayCard chart={chart} />
+        {plan?.owner ? <OwnerBookings /> : null}
+        <InsightPanels chart={chart} paid={Boolean(plan?.paid)} />
         {plan?.paid && plan.expiresAt ? (
           <p className="text-sm text-[#d9cbb8]">{tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })}</p>
         ) : null}
@@ -956,12 +975,21 @@ function ChartBody({
           <button
             type="button"
             className="naksha-card rounded-2xl px-3 py-3 text-left text-sm"
+            onClick={() => setTab("epuja")}
+          >
+            <span className="block text-[#d4b483]">{tx("epuja")}</span>
+            {tx("epujaHome")}
+          </button>
+          <button
+            type="button"
+            className="naksha-card col-span-2 rounded-2xl px-3 py-3 text-left text-sm"
             onClick={() => setTab("flow")}
           >
             <span className="block text-[#d4b483]">{tx("howItWasMade")}</span>
             {tx("stepFlow")}
           </button>
         </div>
+        <FeedbackPanel />
         <p className="text-xs leading-5 text-[#cbbba8]">
           {tx("disclaimer")}
         </p>
@@ -1098,6 +1126,14 @@ function ChartBody({
               }`}
             >
               {message.text}
+              {message.role === "guide" && message.facts?.length ? (
+                <div className="mt-2 space-y-1 text-xs leading-5 text-[#d9cbb8]">
+                  <p className="text-[#d4b483]">{tx("chartFacts")}</p>
+                  {message.facts.map((fact) => (
+                    <p key={fact}>{fact}</p>
+                  ))}
+                </div>
+              ) : null}
               {message.role === "guide" ? (
                 <button
                   type="button"
@@ -1256,12 +1292,35 @@ function ChartBody({
                   </p>
                   {active ? (
                     <ul className="mt-2 space-y-1 text-xs text-[#d9cbb8]">
-                      {period.antardashas.map((antar) => (
-                        <li key={`${antar.lord}-${antar.start.toISOString()}`}>
-                          {grahaName(locale, antar.lord)}: {formatPeriodDate(antar.start, locale)} – {formatPeriodDate(antar.end, locale)}
-                        </li>
-                      ))}
+                      {period.antardashas.map((antar) => {
+                        const current =
+                          chart.currentDasha.antar?.lord === antar.lord &&
+                          chart.currentDasha.antar.start.getTime() === antar.start.getTime();
+                        return (
+                          <li key={`${antar.lord}-${antar.start.toISOString()}`} className={current ? "text-[#f7f1e8]" : undefined}>
+                            {grahaName(locale, antar.lord)}: {formatPeriodDate(antar.start, locale)} – {formatPeriodDate(antar.end, locale)}
+                            {current ? ` · ${tx("current")}` : ""}
+                          </li>
+                        );
+                      })}
                     </ul>
+                  ) : null}
+                  {active && chart.currentDasha.antar ? (
+                    <div className="mt-3">
+                      <p className="text-xs text-[#d4b483]">{tx("pratyantarTitle")}</p>
+                      <ul className="mt-1 space-y-1 text-xs text-[#d9cbb8]">
+                        {pratyantars(chart.currentDasha.antar).map((part) => {
+                          const current = currentPratyantar(chart.currentDasha.antar, new Date());
+                          const on = current?.lord === part.lord && current.start.getTime() === part.start.getTime();
+                          return (
+                            <li key={`${part.lord}-${part.start.toISOString()}`} className={on ? "text-[#f7f1e8]" : undefined}>
+                              {grahaName(locale, part.lord)}: {formatPeriodDate(part.start, locale)} – {formatPeriodDate(part.end, locale)}
+                              {on ? ` · ${tx("current")}` : ""}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
                   ) : null}
                 </li>
               );
@@ -1299,6 +1358,19 @@ function ChartBody({
       </div>
       <div className="naksha-card flex justify-center rounded-3xl p-3">
         <KundliChart chart={chart} locale={locale} />
+      </div>
+      <div className="naksha-card rounded-3xl p-3">
+        <p className="mb-2 text-center text-sm text-[#d4b483]">{tx("navamsaTitle")}</p>
+        <div className="flex justify-center">
+          <KundliChart chart={chart} locale={locale} navamsa />
+        </div>
+      </div>
+      <div className="naksha-card rounded-3xl p-3">
+        <p className="mb-1 text-center text-sm text-[#d4b483]">{tx("birthSkyTitle")}</p>
+        <p className="mb-2 text-center text-xs leading-5 text-[#d9cbb8]">{tx("birthSkyLead")}</p>
+        <div className="flex justify-center">
+          <BirthSky chart={chart} locale={locale} />
+        </div>
       </div>
       <p className="text-sm leading-6 text-[#f7f1e8]">{reading.overview}</p>
       <div className="naksha-card overflow-hidden rounded-2xl">

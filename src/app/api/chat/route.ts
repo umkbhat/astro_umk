@@ -2,6 +2,7 @@ import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/locale";
 import { askGrok, grokConfigured, translateChat, type ChatTurn, type TokenUsage } from "@/lib/llm";
 import { buildChart, type BirthInput } from "@/lib/jyotish/chart";
 import { chartBrief } from "@/lib/jyotish/chart-brief";
+import { chartFacts } from "@/lib/jyotish/insights";
 import { answerQuestion, labelChatAnswer, readQuestionFocus } from "@/lib/jyotish/chat";
 import { phrase } from "@/lib/i18n/phrases";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
@@ -149,9 +150,16 @@ export async function POST(request: Request) {
       }, 402);
     }
     const text = answerQuestion(chart, question, new Date(), locale);
-    const plan = await recordUsage(email, "ask", emptyUsage, { question, response: text, locale, source: "chart" });
+    const facts = chartFacts(chart, question, locale);
+    const plan = await recordUsage(email, "ask", emptyUsage, {
+      question,
+      response: `${text}\n\n${facts.join("\n")}`,
+      locale,
+      source: "chart",
+    });
     return reply({
       text,
+      facts,
       usage: emptyUsage,
       source: "chart",
       plan,
@@ -181,9 +189,16 @@ export async function POST(request: Request) {
       otherTopics: focus.others,
     });
     const text = labelChatAnswer(locale, focus, answer.text);
-    const plan = await recordUsage(email, "ask", answer.usage, { question, response: text, locale, source: "grok" });
+    const facts = chartFacts(chart, question, locale);
+    const plan = await recordUsage(email, "ask", answer.usage, {
+      question,
+      response: `${text}\n\n${facts.join("\n")}`,
+      locale,
+      source: "grok",
+    });
     return reply({
       text,
+      facts,
       usage: answer.usage,
       source: "grok",
       model: answer.model,

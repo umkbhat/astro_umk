@@ -2,6 +2,8 @@ import type { Locale } from "@/lib/i18n/locale";
 import { phrase } from "@/lib/i18n/phrases";
 import { grahaName, rashiName } from "@/lib/i18n/terms";
 import type { Chart } from "@/lib/jyotish/chart";
+import { navamsaSign } from "@/lib/jyotish/constants";
+import { navamsaHouses } from "@/lib/jyotish/insights";
 
 const HOUSE_ANCHORS: { x: number; y: number }[] = [
   { x: 160, y: 78 },
@@ -18,12 +20,14 @@ const HOUSE_ANCHORS: { x: number; y: number }[] = [
   { x: 242, y: 42 },
 ];
 
-export function KundliChart({ chart, locale = "en" }: { chart: Chart; locale?: Locale }) {
+export function KundliChart({ chart, locale = "en", navamsa = false }: { chart: Chart; locale?: Locale; navamsa?: boolean }) {
+  const houses = navamsa ? navamsaHouses(chart) : chart.houses;
+  const lagna = navamsa ? navamsaSign(chart.lagnaLongitude) : chart.lagnaSign;
   return (
     <svg
       viewBox="0 0 320 320"
       role="img"
-      aria-label={phrase(locale, "chartAria", { lagna: rashiName(locale, chart.lagnaSign) })}
+      aria-label={phrase(locale, "chartAria", { lagna: rashiName(locale, lagna) })}
       className="h-auto w-full max-w-sm"
     >
       <rect x="8" y="8" width="304" height="304" fill="#1a1424" stroke="#d4b483" strokeWidth="2" />
@@ -35,7 +39,7 @@ export function KundliChart({ chart, locale = "en" }: { chart: Chart; locale?: L
         stroke="#d4b483"
         strokeWidth="1.4"
       />
-      {chart.houses.map((house, index) => {
+      {houses.map((house, index) => {
         const anchor = HOUSE_ANCHORS[index];
         const occupants = house.occupants
           .map((graha) => chart.planets.find((planet) => planet.graha === graha))
@@ -55,13 +59,21 @@ export function KundliChart({ chart, locale = "en" }: { chart: Chart; locale?: L
             </text>
             <text
               x={anchor.x}
-              y={anchor.y + 8}
+              y={anchor.y + 6}
               textAnchor="middle"
-              fontSize="10"
+              fontSize="9"
               fill="#f7f1e8"
               fontFamily="ui-sans-serif, system-ui"
             >
-              {occupants.join(" ") || "·"}
+              {occupants.length === 0 ? (
+                "·"
+              ) : (
+                occupants.map((label, labelIndex) => (
+                  <tspan key={label} x={anchor.x} dy={labelIndex === 0 ? 0 : 11}>
+                    {label}
+                  </tspan>
+                ))
+              )}
             </text>
           </g>
         );
