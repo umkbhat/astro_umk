@@ -21,6 +21,7 @@ import { InsightPanels } from "@/components/insight-panels";
 import { EpujaPanel } from "@/components/epuja-panel";
 import { MuhurtaPanel } from "@/components/muhurta-panel";
 import { OwnerBookings } from "@/components/booking-panel";
+import { FeedbackPanel } from "@/components/feedback-panel";
 import { BirthSky } from "@/components/birth-sky";
 import { KundliChart } from "@/components/kundli-chart";
 import { ChartFlow, JourneyIntro } from "@/components/reading-flow";
@@ -418,11 +419,11 @@ export function HoroscopeApp() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col text-[#f7f1e8] md:max-w-3xl">
-      <header className="px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
+      <header className="border-b border-[#e4c48a]/15 px-4 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl" />
+            <img src="/logo.svg" alt="" className="mt-1 h-12 w-12 shrink-0 rounded-xl ring-1 ring-[#e4c48a]/40" />
             <div className="min-w-0">
             <p className="text-[11px] tracking-[0.22em] text-[#d4b483] uppercase">{locale === "en" ? "Vedic kundli" : tx("chart")}</p>
             <h1 className="mt-1 font-heading text-4xl leading-none">{APP_NAME}</h1>
@@ -461,7 +462,39 @@ export function HoroscopeApp() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 py-4 pb-32">
+      {account && chart && !editing ? (
+        <nav className="naksha-tabs" aria-label="Sections">
+          <div className="naksha-tabs-inner">
+            {(
+              [
+                ["life", tx("home"), Home],
+                ["chart", tx("chart"), ScrollText],
+                ["muhurta", tx("muhurta"), CalendarDays],
+                ["epuja", tx("epuja"), Flame],
+                ["chat", tx("ask"), MessageCircle],
+                ["dasha", tx("periods"), Clock3],
+                ["remedies", tx("remedies"), Sparkles],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setTab(id)}
+                  className={active ? "naksha-tab is-active" : "naksha-tab"}
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      ) : null}
+
+      <main className="flex-1 px-4 py-4 pb-36 md:pb-8">
         {!account ? (
           <section className="naksha-card rounded-3xl p-4">
             <h2 className="font-heading text-2xl">{tx("signUp")}</h2>
@@ -595,35 +628,6 @@ export function HoroscopeApp() {
         ) : null}
       </main>
 
-      {account && chart && !editing ? (
-        <nav className="fixed inset-x-0 bottom-0 border-t border-[#d4b483]/20 bg-[#120e18]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-          <div className="mx-auto grid max-w-lg grid-cols-7 md:max-w-3xl">
-            {(
-              [
-                ["life", tx("home"), Home],
-                ["chart", tx("chart"), ScrollText],
-                ["muhurta", tx("muhurta"), CalendarDays],
-                ["epuja", tx("epuja"), Flame],
-                ["chat", tx("ask"), MessageCircle],
-                ["dasha", tx("periods"), Clock3],
-                ["remedies", tx("remedies"), Sparkles],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`flex h-16 flex-col items-center justify-center gap-1 px-0.5 text-[9px] leading-tight ${
-                  tab === id ? "font-semibold text-[#d4b483]" : "text-[#cbbba8]"
-                }`}
-              >
-                <Icon className="size-4" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </nav>
-      ) : null}
     </div>
   );
 }
@@ -985,6 +989,7 @@ function ChartBody({
             {tx("stepFlow")}
           </button>
         </div>
+        <FeedbackPanel />
         <p className="text-xs leading-5 text-[#cbbba8]">
           {tx("disclaimer")}
         </p>
