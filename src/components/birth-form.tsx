@@ -11,17 +11,39 @@ import { INDIAN_PLACES, searchLocalPlaces, type Place } from "@/lib/places";
 
 const QUICK_CITIES = ["New Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Mysuru", "Pune"];
 
+function splitClock(time: string): { hour: string; minute: string; meridiem: "AM" | "PM" } {
+  const [hourText, minuteText] = time.split(":");
+  const hour24 = Number(hourText);
+  if (!Number.isFinite(hour24) || !minuteText) return { hour: "", minute: "", meridiem: "AM" };
+  const meridiem = hour24 >= 12 ? "PM" : "AM";
+  const hour = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return { hour: String(hour), minute: minuteText.padStart(2, "0"), meridiem };
+}
+
+function toClock(hour: string, minute: string, meridiem: "AM" | "PM"): string | null {
+  const hour12 = Number(hour);
+  const minuteNumber = Number(minute);
+  if (!Number.isInteger(hour12) || hour12 < 1 || hour12 > 12) return null;
+  if (!Number.isInteger(minuteNumber) || minuteNumber < 0 || minuteNumber > 59) return null;
+  const hour24 = meridiem === "AM" ? (hour12 === 12 ? 0 : hour12) : hour12 === 12 ? 12 : hour12 + 12;
+  return `${String(hour24).padStart(2, "0")}:${String(minuteNumber).padStart(2, "0")}`;
+}
+
 type Props = {
   initial?: BirthInput | null;
   suggestedName?: string;
+  submitLabel?: string;
   onSubmit: (input: BirthInput) => void;
 };
 
-export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
+export function BirthForm({ initial, suggestedName, submitLabel, onSubmit }: Props) {
   const { locale, tx } = useLocale();
   const [name, setName] = useState(initial?.name ?? suggestedName ?? "");
   const [date, setDate] = useState(initial?.date ?? "");
-  const [time, setTime] = useState(initial?.time ?? "");
+  const initialClock = splitClock(initial?.time ?? "");
+  const [hour, setHour] = useState(initialClock.hour);
+  const [minute, setMinute] = useState(initialClock.minute);
+  const [meridiem, setMeridiem] = useState<"AM" | "PM">(initialClock.meridiem);
   const [timeUnknown, setTimeUnknown] = useState(initial?.timeUnknown ?? false);
   const [query, setQuery] = useState(initial?.placeName ?? "");
   const [place, setPlace] = useState<Place | null>(
@@ -79,7 +101,8 @@ export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
       setFormError(tx("needDate"));
       return;
     }
-    if (!timeUnknown && !time) {
+    const clock = toClock(hour, minute, meridiem);
+    if (!timeUnknown && !clock) {
       setFormError(tx("needTime"));
       return;
     }
@@ -90,7 +113,7 @@ export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
     onSubmit({
       name: name.trim() || "Native",
       date,
-      time: timeUnknown ? "12:00" : time,
+      time: timeUnknown ? "12:00" : clock ?? "12:00",
       timeUnknown,
       placeName: place.name,
       latitude: place.latitude,
@@ -112,7 +135,7 @@ export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
           autoComplete="name"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="date">{tx("dateOfBirth")}</Label>
           <Input
@@ -125,15 +148,50 @@ export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="time">{tx("exactTime")}</Label>
-          <Input
-            id="time"
-            type="time"
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-            className="naksha-input h-12"
-            disabled={timeUnknown}
-          />
+          <Label htmlFor="hour">{tx("exactTime")}</Label>
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              id="hour"
+              value={hour}
+              disabled={timeUnknown}
+              onChange={(event) => setHour(event.target.value)}
+              className="naksha-input h-12 min-w-0 rounded-md px-2 text-base"
+              aria-label={tx("hour")}
+            >
+              <option value="">{tx("hour")}</option>
+              {Array.from({ length: 12 }, (_, index) => String(index + 1)).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+            <select
+              id="minute"
+              value={minute}
+              disabled={timeUnknown}
+              onChange={(event) => setMinute(event.target.value)}
+              className="naksha-input h-12 min-w-0 rounded-md px-2 text-base"
+              aria-label={tx("minute")}
+            >
+              <option value="">{tx("minute")}</option>
+              {Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0")).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+            <select
+              id="meridiem"
+              value={meridiem}
+              disabled={timeUnknown}
+              onChange={(event) => setMeridiem(event.target.value === "PM" ? "PM" : "AM")}
+              className="naksha-input h-12 min-w-0 rounded-md px-2 text-base"
+              aria-label={tx("timeAm")}
+            >
+              <option value="AM">{tx("timeAm")}</option>
+              <option value="PM">{tx("timePm")}</option>
+            </select>
+          </div>
         </div>
       </div>
       <label className="flex items-start gap-2 text-sm text-[#d9cbb8]">
@@ -145,6 +203,7 @@ export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
         />
         {tx("timeUnknown")}
       </label>
+      {timeUnknown ? <p className="text-sm leading-6 text-[#f0d7a8]">{tx("lagnaWarning")}</p> : null}
       <div className="space-y-1.5">
         <Label htmlFor="place">{tx("birthPlace")}</Label>
         <Input
@@ -208,7 +267,7 @@ export function BirthForm({ initial, suggestedName, onSubmit }: Props) {
       </div>
       {formError ? <p className="text-sm text-[#f0b4a8]">{formError}</p> : null}
       <Button type="submit" className="h-12 w-full bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]">
-        {tx("castKundli")}
+        {submitLabel || tx("castKundli")}
       </Button>
       <p className="text-xs leading-5 text-[#cbbba8]">
         {tx("placePrivacy")}

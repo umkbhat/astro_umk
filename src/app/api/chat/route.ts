@@ -2,7 +2,8 @@ import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/locale";
 import { askGrok, grokConfigured, translateChat, type ChatTurn, type TokenUsage } from "@/lib/llm";
 import { buildChart, type BirthInput } from "@/lib/jyotish/chart";
 import { chartBrief } from "@/lib/jyotish/chart-brief";
-import { answerQuestion } from "@/lib/jyotish/chat";
+import { answerQuestion, labelChatAnswer, readQuestionFocus } from "@/lib/jyotish/chat";
+import { phrase } from "@/lib/i18n/phrases";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 import { emailForSession, readPlan, recordUsage, releaseAsk, reserveAsk } from "@/lib/plan";
 
@@ -160,15 +161,19 @@ export async function POST(request: Request) {
   }
 
   try {
+    const focus = readQuestionFocus(question, locale);
     const answer = await askGrok({
       chartBrief: chartBrief(chart),
       question,
       language: LOCALE_META[locale].english,
       history: readHistory(body.history),
+      answerLabel: phrase(locale, "chatAnswerFor", { question: focus.label }),
+      mainQuestion: focus.main ? focus.label : question,
+      otherTopics: focus.others,
     });
     const plan = await recordUsage(email, "ask", answer.usage);
     return reply({
-      text: answer.text,
+      text: labelChatAnswer(locale, focus, answer.text),
       usage: answer.usage,
       source: "grok",
       model: answer.model,

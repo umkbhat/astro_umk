@@ -78,7 +78,11 @@ export async function POST(request: Request) {
       return reply({ error: "Payment could not be completed." }, 400);
     }
     try {
-      return reply(await activateWeek(email, orderId, paymentId));
+      const plan = await activateWeek(email, orderId, paymentId);
+      return reply({
+        ...plan,
+        receipt: { amountInr: 99, paymentId, paidAt: new Date().toISOString(), expiresAt: plan.expiresAt },
+      });
     } catch {
       return reply({ error: "Payment could not be completed." }, 400);
     }
@@ -107,7 +111,11 @@ export async function POST(request: Request) {
       return reply({ paid: false });
     }
     try {
-      return reply(await activateCapturedPayment(email, check.paymentId));
+      const plan = await activateCapturedPayment(email, check.paymentId);
+      return reply({
+        ...plan,
+        receipt: { amountInr: 99, paymentId: check.paymentId, paidAt: new Date().toISOString(), expiresAt: plan.expiresAt },
+      });
     } catch {
       return reply({ error: "Payment could not be completed." }, 400);
     }
@@ -128,7 +136,11 @@ export async function POST(request: Request) {
       return reply({ error: "This payment is not linked to this account. Pay with the QR shown here, or use the pay button." }, 400);
     }
     try {
-      return reply(await activateCapturedPayment(email, check.paymentId));
+      const plan = await activateCapturedPayment(email, check.paymentId);
+      return reply({
+        ...plan,
+        receipt: { amountInr: 99, paymentId: check.paymentId, paidAt: new Date().toISOString(), expiresAt: plan.expiresAt },
+      });
     } catch (error) {
       const message = error instanceof Error && error.message.includes("already used")
         ? "This payment is already used."

@@ -36,6 +36,9 @@ import { phrase } from "@/lib/i18n/phrases";
 import { karanaLabel, pakshaLabel, tithiLabel, varaLabel, yogaLabel } from "@/lib/i18n/panchang";
 import { grahaName, nakshatraName, rashiName } from "@/lib/i18n/terms";
 import { buildReading, lifeAreas, localizedNotes, localizedSummary, localizedYogas } from "@/lib/jyotish/interpret";
+import { buildYearReport } from "@/lib/jyotish/year-report";
+import { MatchPanel } from "@/components/match-panel";
+import { panchangaAt } from "@/lib/jyotish/panchanga";
 import { currentTransits } from "@/lib/jyotish/transits";
 
 const PROFILE_KEY = "naksha.profile";
@@ -44,7 +47,7 @@ const CHAT_LANG_KEY = "naksha.chatLang";
 const CHAT_EXTRA_KEY = "naksha.chatExtra";
 const ACCOUNT_KEY = "naksha.account";
 
-type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta";
+type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "match";
 
 function loadProfile(): BirthInput | null {
   try {
@@ -106,6 +109,11 @@ export function HoroscopeApp() {
   const [extraTokens, setExtraTokens] = useState(0);
   const [plan, setPlan] = useState<PlanStatus | null>(null);
   const [paying, setPaying] = useState(false);
+  const [kundlis, setKundlis] = useState<{ id: string; birth: BirthInput }[]>([]);
+  const [kundliId, setKundliId] = useState("");
+  const [kundliNote, setKundliNote] = useState("");
+  const [reminder, setReminder] = useState(false);
+  const [receipt, setReceipt] = useState("");
   const chatEnd = useRef<HTMLDivElement>(null);
   const translateSeq = useRef(0);
 
@@ -273,7 +281,69 @@ export function HoroscopeApp() {
     setMessages([]);
     setEditing(false);
     setTab("life");
+    setKundliNote("");
+    fetch("/api/kundli", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save", id: kundliId || undefined, birth: input }),
+    })
+      .then(async (response) => {
+        const payload = (await response.json()) as {
+          kundli?: { id: string; birth: BirthInput };
+          kundlis?: { id: string; birth: BirthInput }[];
+          error?: string;
+        };
+        if (!response.ok || !payload.kundli) {
+          setKundliNote(payload.error || tx("kundliSaveFailed"));
+          return;
+        }
+        setKundliId(payload.kundli.id);
+        if (payload.kundlis) setKundlis(payload.kundlis);
+      })
+      .catch(() => setKundliNote(tx("kundliSaveFailed")));
   }
+
+  useEffect(() => {
+    if (!hydrated || !account) return;
+    const timer = window.setTimeout(() => {
+      fetch("/api/kundli", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "list" }),
+      })
+        .then(async (response) => {
+          const payload = (await response.json()) as {
+            kundlis?: { id: string; birth: BirthInput }[];
+            reminder?: boolean;
+          };
+          if (!response.ok || !payload.kundlis) return;
+          setReminder(Boolean(payload.reminder));
+          if (payload.kundlis.length > 0) {
+            setKundlis(payload.kundlis);
+            const current = payload.kundlis[0];
+            setKundliId(current.id);
+            setProfile(current.birth);
+            localStorage.setItem(PROFILE_KEY, JSON.stringify(current.birth));
+            setEditing(false);
+            return;
+          }
+          const local = loadProfile();
+          if (!local) return;
+          const saved = await fetch("/api/kundli", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "save", birth: local }),
+          });
+          const body = (await saved.json()) as { kundli?: { id: string }; kundlis?: { id: string; birth: BirthInput }[] };
+          if (saved.ok && body.kundli) {
+            setKundliId(body.kundli.id);
+            setKundlis(body.kundlis ?? []);
+          }
+        })
+        .catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [account, hydrated]);
 
   async function ask(question: string) {
     if (!chart || !profile || asking || translating) return;
@@ -418,11 +488,67 @@ export function HoroscopeApp() {
           </p>
         ) : null}
 
+        {account && chart && !editing && tab !== "match" ? (
+          <div className="no-print mb-4 space-y-2">
+            <p className="text-xs text-[#cbbba8]">{tx("kundliPrivacy")}</p>
+            <div className="flex flex-wrap gap-2">
+              {kundlis.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`rounded-full px-3 py-1 text-sm ${item.id === kundliId ? "bg-[#d4b483] text-[#1a1424]" : "naksha-card"}`}
+                  onClick={() => {
+                    setKundliId(item.id);
+                    setProfile(item.birth);
+                    localStorage.setItem(PROFILE_KEY, JSON.stringify(item.birth));
+                    setMessages([]);
+                    setTab("life");
+                  }}
+                >
+                  {item.birth.name}
+                </button>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                className="h-8 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]"
+                onClick={() => {
+                  const limit = plan?.paid ? 3 : 1;
+                  if (kundlis.length >= limit) {
+                    setKundliNote(plan?.paid ? tx("kundliLimitPaid") : tx("kundliLimitFree"));
+                    return;
+                  }
+                  setKundliId("");
+                  setEditing(true);
+                }}
+              >
+                {tx("addKundli")}
+              </Button>
+            </div>
+            {kundliNote ? <p className="text-sm text-[#f0b4a8]">{kundliNote}</p> : null}
+            {receipt ? <p className="text-sm text-[#d9cbb8]">{receipt}</p> : null}
+          </div>
+        ) : null}
+
         {account && chart && !editing ? (
           <ChartBody
             chart={chart}
             tab={tab}
             setTab={setTab}
+            receipt={receipt}
+            reminder={reminder}
+            onReminder={(on) => {
+              fetch("/api/kundli", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "reminder", reminder: on }),
+              })
+                .then(async (response) => {
+                  const payload = (await response.json()) as { reminder?: boolean };
+                  if (response.ok) setReminder(Boolean(payload.reminder));
+                })
+                .catch(() => undefined);
+            }}
             messages={messages}
             chatEnd={chatEnd}
             draft={draft}
@@ -438,7 +564,17 @@ export function HoroscopeApp() {
               setPaying(true);
               payForWeek(account, tx("planPayFailed"), tx("planPayUnavailable"))
                 .then((next) => {
-                  if (next) setPlan(next);
+                  if (!next) return;
+                  setPlan(next.plan);
+                  if (next.receipt) {
+                    setReceipt(
+                      tx("receiptLine", {
+                        amount: next.receipt.amountInr,
+                        paymentId: next.receipt.paymentId,
+                        date: next.receipt.expiresAt ? formatPeriodDate(new Date(next.receipt.expiresAt), locale) : "",
+                      }),
+                    );
+                  }
                 })
                 .finally(() => setPaying(false));
             }}
@@ -499,6 +635,9 @@ function ChartBody({
   paying,
   onPay,
   onPlan,
+  receipt,
+  reminder,
+  onReminder,
 }: {
   chart: Chart;
   tab: Tab;
@@ -515,6 +654,9 @@ function ChartBody({
   paying: boolean;
   onPay: () => void;
   onPlan: (plan: PlanStatus) => void;
+  receipt: string;
+  reminder: boolean;
+  onReminder: (on: boolean) => void;
 }) {
   const { locale, tx } = useLocale();
   const reading = buildReading(chart, new Date(), locale);
@@ -646,6 +788,10 @@ function ChartBody({
     }
   }
 
+  if (tab === "match") {
+    return <MatchPanel chart={chart} paid={Boolean(plan?.paid)} onBack={() => setTab("life")} />;
+  }
+
   if (tab === "muhurta") {
     return <MuhurtaPanel chart={chart} />;
   }
@@ -674,6 +820,30 @@ function ChartBody({
     } as const;
     return (
       <section className="space-y-4">
+        <TodayCard chart={chart} />
+        {plan?.paid && plan.expiresAt ? (
+          <p className="text-sm text-[#d9cbb8]">{tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })}</p>
+        ) : null}
+        {receipt ? <p className="text-sm text-[#d9cbb8]">{receipt}</p> : null}
+        {plan?.paid ? (
+          <label className="flex items-start gap-2 text-sm text-[#d9cbb8]">
+            <input type="checkbox" className="mt-1" checked={reminder} onChange={(event) => onReminder(event.target.checked)} />
+            {tx("reminderOptIn")}
+          </label>
+        ) : null}
+        <p className="text-sm text-[#d9cbb8]">
+          {tx("nextDasha", {
+            date: formatPeriodDate(chart.currentDasha.antar?.end ?? chart.currentDasha.maha.end, locale),
+          })}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" className="h-11 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]" onClick={() => setTab("match")}>
+            {tx("matchOpen")}
+          </Button>
+          <Button type="button" variant="outline" className="h-11 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]" onClick={() => window.print()}>
+            {tx("printReading")}
+          </Button>
+        </div>
         <div className="naksha-card rounded-3xl p-4">
           <p className="text-[11px] tracking-[0.18em] text-[#d4b483] uppercase">{tx("todayChart")}</p>
           <h2 className="mt-1 font-heading text-3xl">{tx("hello", { name: chart.input.name })}</h2>
@@ -733,6 +903,14 @@ function ChartBody({
               <p key={`${selected.id}-${index}`}>{point}</p>
             ))}
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-4 h-11 w-full border-[#d4b483]/40 bg-transparent text-[#f7f1e8]"
+            onClick={() => setTab("dasha")}
+          >
+            {plan?.paid ? tx("reportOpen") : tx("reportLocked")}
+          </Button>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Button
               type="button"
@@ -795,7 +973,7 @@ function ChartBody({
                   : plan.ownerPending
                     ? tx("planOwnerPending")
                     : plan.paid && plan.expiresAt
-                      ? tx("planActive", { date: new Date(plan.expiresAt).toLocaleDateString(locale) })
+                      ? tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })
                       : plan.freeLeft > 0
                         ? tx("planFreeLeft")
                         : plan.reason === "limit"
@@ -983,10 +1161,62 @@ function ChartBody({
   }
 
   if (tab === "dasha") {
+    const report = plan?.paid ? buildYearReport(chart, new Date(), locale) : null;
     return (
       <section className="space-y-3">
         <h2 className="font-heading text-2xl">{tx("dashaTitle")}</h2>
         <p className="text-sm leading-6 text-[#d9cbb8]">{reading.dasha}</p>
+        {plan?.paid ? (
+          <Button type="button" variant="outline" className="no-print h-11 border-[#d4b483]/40 bg-transparent text-[#f7f1e8]" onClick={() => window.print()}>
+            {tx("printReading")}
+          </Button>
+        ) : null}
+        {report ? (
+          <div className="space-y-3">
+            <div className="naksha-card rounded-3xl p-4">
+              <h3 className="font-heading text-2xl">{tx("reportTitle")}</h3>
+              <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{report.intro}</p>
+              <p className="mt-2 text-xs leading-5 text-[#cbbba8]">{tx("reportLead")}</p>
+            </div>
+            {report.years.map((year) => (
+              <article key={year.year} className="naksha-card rounded-3xl p-4">
+                <h3 className="font-heading text-2xl">{year.title}</h3>
+                <p className="mt-3 text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">{tx("reportPeriods")}</p>
+                <ul className="mt-2 space-y-1 text-sm leading-6 text-[#d9cbb8]">
+                  {year.periods.map((period) => (
+                    <li key={period}>{period}</li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-[11px] tracking-[0.16em] text-[#d4b483] uppercase">{tx("reportGochar")}</p>
+                <div className="mt-2 space-y-2 text-sm leading-6">
+                  {year.gochar.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
+                <div className="mt-3 space-y-2 text-sm leading-6">
+                  <p>{year.work}</p>
+                  <p>{year.money}</p>
+                  <p>{year.marriage}</p>
+                  <p>{year.health}</p>
+                </div>
+              </article>
+            ))}
+            <p className="text-xs leading-5 text-[#cbbba8]">{report.note}</p>
+          </div>
+        ) : (
+          <div className="naksha-card rounded-3xl p-4">
+            <h3 className="font-heading text-xl">{tx("reportTitle")}</h3>
+            <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{tx("reportLocked")}</p>
+            <Button
+              type="button"
+              className="mt-3 h-11 bg-[#d4b483] text-[#1a1424] hover:bg-[#e4c89a]"
+              disabled={paying}
+              onClick={onPay}
+            >
+              {paying ? tx("planPaying") : tx("planPay")}
+            </Button>
+          </div>
+        )}
         <ul className="space-y-2">
           {chart.dashas
             .filter((period) => period.end > new Date(chart.utcIso))
@@ -1124,7 +1354,38 @@ function ChartBody({
   );
 }
 
-async function payForWeek(account: Account, failed: string, unavailable: string): Promise<PlanStatus | null> {
+type PayReceipt = { amountInr: number; paymentId: string; paidAt: string; expiresAt: string | null };
+
+function TodayCard({ chart }: { chart: Chart }) {
+  const { locale, tx } = useLocale();
+  const now = new Date();
+  const day = panchangaAt(now, {
+    latitude: chart.input.latitude,
+    longitude: chart.input.longitude,
+    timeZone: chart.input.timeZone,
+  });
+  const saturn = currentTransits(chart, now, locale).find((item) => item.graha === "Saturn");
+  return (
+    <div className="naksha-card rounded-3xl p-4">
+      <p className="text-[11px] tracking-[0.18em] text-[#d4b483] uppercase">{tx("todayTitle")}</p>
+      <p className="mt-2 text-sm leading-6">
+        {tx("todayLine", {
+          vara: varaLabel(locale, day.vara),
+          tithi: tithiLabel(locale, day.tithi),
+          nakshatra: nakshatraName(locale, day.nakshatra),
+          place: chart.input.placeName,
+        })}
+      </p>
+      {saturn ? <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{saturn.text}</p> : null}
+    </div>
+  );
+}
+
+async function payForWeek(
+  account: Account,
+  failed: string,
+  unavailable: string,
+): Promise<{ plan: PlanStatus; receipt?: PayReceipt } | null> {
   const orderResponse = await fetch("/api/pay", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1170,13 +1431,13 @@ async function payForWeek(account: Account, failed: string, unavailable: string)
           }),
         })
           .then(async (verifyResponse) => {
-            const plan = (await verifyResponse.json()) as PlanStatus & { error?: string };
+            const plan = (await verifyResponse.json()) as PlanStatus & { error?: string; receipt?: PayReceipt };
             if (!verifyResponse.ok || !plan.email) {
               window.alert(plan.error || failed);
               resolve(null);
               return;
             }
-            resolve(plan);
+            resolve({ plan, receipt: plan.receipt });
           })
           .catch(() => {
             window.alert(failed);

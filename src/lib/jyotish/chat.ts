@@ -51,9 +51,132 @@ const KEYWORDS: Record<string, string[]> = {
   yoga: ["yoga", "yogas", "kaal", "gaja", "योग"],
 };
 
+const TOPIC_ORDER = [
+  "muhurta",
+  "flow",
+  "full",
+  "rashi",
+  "good",
+  "career",
+  "marriage",
+  "family",
+  "life",
+  "wealth",
+  "health",
+  "dasha",
+  "remedy",
+  "transit",
+  "planet",
+  "panchang",
+  "yoga",
+] as const;
+
+type TopicId = (typeof TOPIC_ORDER)[number];
+
+const TOPIC_LABEL: Record<TopicId, Parameters<typeof phrase>[1]> = {
+  muhurta: "topicMuhurta",
+  flow: "topicFlow",
+  full: "topicFull",
+  rashi: "topicRashi",
+  good: "topicGood",
+  career: "topicCareer",
+  marriage: "topicMarriage",
+  family: "topicFamily",
+  life: "topicLife",
+  wealth: "topicWealth",
+  health: "topicHealth",
+  dasha: "topicDasha",
+  remedy: "topicRemedy",
+  transit: "topicTransit",
+  planet: "topicPlanet",
+  panchang: "topicPanchang",
+  yoga: "topicYoga",
+};
+
+const TOPIC_CANONICAL: Record<TopicId, string> = {
+  muhurta: "muhurta",
+  flow: "how this was calculated",
+  full: "full reading",
+  rashi: "rashi",
+  good: "good and caution",
+  career: "career",
+  marriage: "marriage",
+  family: "family",
+  life: "life areas",
+  wealth: "wealth",
+  health: "health",
+  dasha: "dasha",
+  remedy: "remedy",
+  transit: "transit",
+  planet: "planet",
+  panchang: "panchang",
+  yoga: "yoga",
+};
+
+export type QuestionFocus = {
+  main: TopicId | null;
+  label: string;
+  others: string[];
+  routeText: string;
+};
+
+function topicIndex(text: string, topic: TopicId, locale: Locale): number {
+  let best = -1;
+  const words = [...KEYWORDS[topic]];
+  if (topic === "muhurta") words.push(phrase(locale, "sug11").toLowerCase());
+  if (topic === "flow") words.push(phrase(locale, "sug1").toLowerCase());
+  if (topic === "full") words.push(phrase(locale, "sug2").toLowerCase());
+  if (topic === "rashi") words.push(phrase(locale, "sug3").toLowerCase());
+  if (topic === "good") words.push(phrase(locale, "sug4").toLowerCase());
+  if (topic === "career") words.push(phrase(locale, "sug5").toLowerCase());
+  if (topic === "marriage") words.push(phrase(locale, "sug6").toLowerCase());
+  if (topic === "family") words.push(phrase(locale, "sug7").toLowerCase());
+  if (topic === "dasha") words.push(phrase(locale, "sug8").toLowerCase());
+  if (topic === "remedy") words.push(phrase(locale, "sug9").toLowerCase());
+  if (topic === "transit") words.push(phrase(locale, "sug10").toLowerCase());
+  for (const word of words) {
+    const index = text.indexOf(word.toLowerCase());
+    if (index >= 0 && (best < 0 || index < best)) best = index;
+  }
+  return best;
+}
+
+export function readQuestionFocus(question: string, locale: Locale = "en"): QuestionFocus {
+  const original = question.trim();
+  const text = original.toLowerCase();
+  const hits = TOPIC_ORDER.map((topic) => ({ topic, index: topicIndex(text, topic, locale) }))
+    .filter((hit) => hit.index >= 0)
+    .sort((a, b) => a.index - b.index || TOPIC_ORDER.indexOf(a.topic) - TOPIC_ORDER.indexOf(b.topic));
+
+  const specific = hits.filter((hit) => hit.topic !== "full" && hit.topic !== "life" && hit.topic !== "good");
+  const chosen = specific.length > 0 ? specific : hits;
+  const main = chosen[0]?.topic ?? null;
+  const others = chosen.slice(1).map((hit) => phrase(locale, TOPIC_LABEL[hit.topic]));
+  const label = others.length && main ? phrase(locale, TOPIC_LABEL[main]) : original;
+  return {
+    main,
+    label,
+    others,
+    routeText: others.length && main ? TOPIC_CANONICAL[main] : text,
+  };
+}
+
+export function labelChatAnswer(locale: Locale, focus: QuestionFocus, body: string): string {
+  const head = phrase(locale, "chatAnswerFor", { question: focus.label });
+  const extra = focus.others.length ? phrase(locale, "chatAskSeparately", { topics: focus.others.join(", ") }) : "";
+  const trimmed = body.trim();
+  const already = trimmed.startsWith(head) ? trimmed : `${head}\n\n${trimmed}`;
+  return extra && !already.includes(extra) ? `${already}\n\n${extra}` : already;
+}
+
 export function answerQuestion(chart: Chart, question: string, now = new Date(), locale: Locale = "en"): string {
+  if (!question.trim()) return phrase(locale, "chatNeed");
+  const focus = readQuestionFocus(question, locale);
+  return labelChatAnswer(locale, focus, answerBody(chart, focus.routeText, now, locale));
+}
+
+function answerBody(chart: Chart, text: string, now: Date, locale: Locale): string {
   const reading = buildReading(chart, now, locale);
-  const text = question.trim().toLowerCase();
   if (!text) return phrase(locale, "chatNeed");
 
   if (includesAny(text, KEYWORDS.muhurta) || text.includes(phrase(locale, "sug11").toLowerCase())) {

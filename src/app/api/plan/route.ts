@@ -1,4 +1,5 @@
 import { emailForSession, readPlan } from "@/lib/plan";
+import { maybeSendDashaReminder } from "@/lib/reminder";
 import { sessionToken, takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
@@ -24,5 +25,7 @@ export async function POST(request: Request) {
   const email = await emailForSession(sessionToken(request));
   if (!email) return reply({ error: "Sign up to see this plan." }, 401);
 
-  return reply(await readPlan(email));
+  const plan = await readPlan(email);
+  await maybeSendDashaReminder(email).catch(() => undefined);
+  return reply(plan);
 }

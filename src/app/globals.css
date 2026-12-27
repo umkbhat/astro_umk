@@ -187,3 +187,15 @@ html:not([lang="en"]) .font-heading {
 .naksha-shell [data-slot="label"] {
   color: #f7f1e8;
 }
+
+@media print {
+  nav,
+  header button,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+}

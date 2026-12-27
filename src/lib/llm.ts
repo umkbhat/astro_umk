@@ -59,6 +59,9 @@ export async function askGrok(options: {
   question: string;
   language: string;
   history: ChatTurn[];
+  answerLabel: string;
+  mainQuestion: string;
+  otherTopics: string[];
 }): Promise<{ text: string; usage: TokenUsage; model: string }> {
   const apiKey = process.env.XAI_API_KEY?.trim() ?? "";
   if (!apiKey) throw new Error("Grok is not configured.");
@@ -86,10 +89,17 @@ export async function askGrok(options: {
           content: [
             "You are Grahalipi, a careful Vedic astrology guide.",
             "Answer only from the kundli facts given below. Do not invent planet positions, dates, or yogas.",
-            "Give a detailed answer to the question: what the chart shows, why, and a practical traditional remedy when it fits.",
+            "Read the question and answer only the main question. If the user combined two or three topics, answer the first clear topic only.",
+            "A timing word such as when, this year, or next month stays part of that same question.",
+            `Start the reply with this exact line: ${options.answerLabel}`,
+            `The main question to answer is: ${options.mainQuestion}`,
+            options.otherTopics.length
+              ? `The user also asked about ${options.otherTopics.join(", ")}. Do not answer those. End with one short sentence saying each can be asked separately.`
+              : "Do not add other life areas that were not asked.",
+            "Say what the chart shows for that one question, why, and a practical traditional remedy only when it fits.",
             "If birth time was unknown, say Lagna and houses are provisional.",
             `Write the whole answer in ${options.language}, even if the question is written in another language.`,
-            "Keep the answer focused, about 180 to 280 words.",
+            "Keep the answer focused, about 120 to 180 words.",
             "This is traditional Jyotish guidance, not medical, legal, or financial advice.",
             "",
             options.chartBrief,

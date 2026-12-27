@@ -105,3 +105,13 @@ export async function sendOwnerCode(to: string, code: string): Promise<void> {
     text: `Your Grahalipi owner code is ${code}. It expires in 10 minutes.`,
   });
 }
+
+export async function sendDashaReminder(to: string, lines: string[]): Promise<void> {
+  const text = ["A dasha change is coming up.", "", ...lines, "", `Open Grahalipi: ${APP_URL}`].join("\n");
+  await postEmail({
+    to: [to],
+    subject: "Grahalipi dasha reminder",
+    text,
+    html: `<p>A dasha change is coming up.</p><ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
+  });
+}
