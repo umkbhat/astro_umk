@@ -3,10 +3,7 @@ import { askGrok, grokConfigured, type ChatTurn, type TokenUsage } from "@/lib/l
 import { buildChart, type BirthInput } from "@/lib/jyotish/chart";
 import { chartBrief } from "@/lib/jyotish/chart-brief";
 import { answerQuestion } from "@/lib/jyotish/chat";
-
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_REQUESTS = 20;
-const hits = new Map<string, number[]>();
+import { takeLimit, visitorId, withVisitorCookie } from "@/lib/rate-limit";
 
 function refuseCrossSite(request: Request): Response | null {
   const site = request.headers.get("sec-fetch-site");
@@ -14,19 +11,6 @@ function refuseCrossSite(request: Request): Response | null {
     return Response.json({ error: "This request was blocked." }, { status: 403 });
   }
   return null;
-}
-
-function limited(request: Request): boolean {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((time) => now - time < WINDOW_MS);
-  if (recent.length >= MAX_REQUESTS) {
-    hits.set(ip, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(ip, recent);
-  return false;
 }
 
 function validBirth(value: unknown): value is BirthInput {
@@ -71,20 +55,25 @@ const emptyUsage: TokenUsage = { input: 0, output: 0, reasoning: 0, total: 0 };
 export async function POST(request: Request) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
-  if (limited(request)) {
-    return Response.json({ error: "Too many questions. Wait a few minutes and try again." }, { status: 429 });
+
+  const visitor = visitorId(request);
+  const reply = (body: unknown, status = 200) =>
+    withVisitorCookie(Response.json(body, { status }), request, visitor.id, visitor.fresh);
+
+  if ((await takeLimit(`chat:${visitor.id}`, 20, 10)) || (await takeLimit("chat:all", 240, 10))) {
+    return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
   }
 
   let body: { question?: string; birth?: unknown; locale?: string; history?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return Response.json({ error: "Ask a question." }, { status: 400 });
+    return reply({ error: "Ask a question." }, 400);
   }
 
   const question = (body.question ?? "").trim().slice(0, 500);
-  if (!question) return Response.json({ error: "Ask a question." }, { status: 400 });
-  if (!validBirth(body.birth)) return Response.json({ error: "Birth details are incomplete." }, { status: 400 });
+  if (!question) return reply({ error: "Ask a question." }, 400);
+  if (!validBirth(body.birth)) return reply({ error: "Birth details are incomplete." }, 400);
 
   const locale = LOCALES.includes(body.locale as Locale) ? (body.locale as Locale) : "en";
 
@@ -92,15 +81,19 @@ export async function POST(request: Request) {
   try {
     chart = buildChart(body.birth);
   } catch {
-    return Response.json({ error: "Could not cast this chart." }, { status: 400 });
+    return reply({ error: "Could not cast this chart." }, 400);
   }
 
   if (!grokConfigured()) {
-    return Response.json({
+    return reply({
       text: answerQuestion(chart, question, new Date(), locale),
       usage: emptyUsage,
       source: "chart",
     });
+  }
+
+  if (await takeLimit("chat:grok", 120, 60)) {
+    return reply({ error: "Too many questions. Wait a few minutes and try again." }, 429);
   }
 
   try {
@@ -110,13 +103,13 @@ export async function POST(request: Request) {
       language: LOCALE_META[locale].english,
       history: readHistory(body.history),
     });
-    return Response.json({
+    return reply({
       text: answer.text,
       usage: answer.usage,
       source: "grok",
       model: answer.model,
     });
   } catch {
-    return Response.json({ error: "Could not get an answer. Try again." }, { status: 502 });
+    return reply({ error: "Could not get an answer. Try again." }, 502);
   }
 }

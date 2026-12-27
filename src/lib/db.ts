@@ -23,24 +23,30 @@ export async function sql<T = Record<string, unknown>>(
     cache.dbLocal = undefined;
     throw error;
   });
-  return (await (await cache.dbLocal).query<T>(text, params)).rows;
+  const db = await cache.dbLocal;
+  await applyMigrations(db);
+  return (await db.query<T>(text, params)).rows;
+}
+
+async function applyMigrations(db: PGlite) {
+  await db.exec("create table if not exists schema_migrations (name text primary key)");
+  const done = new Set(
+    (await db.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name),
+  );
+  const files = (await readdir("migrations").catch(() => [])).filter((file) => file.endsWith(".sql")).sort();
+  for (const file of files.filter((item) => !done.has(item))) {
+    const migration = await readFile(`migrations/${file}`, "utf8");
+    await db.transaction(async (tx) => {
+      await tx.exec(migration);
+      await tx.query("insert into schema_migrations (name) values ($1)", [file]);
+    });
+  }
 }
 
 async function startLocal(): Promise<PGlite> {
   const db = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
   try {
-    await db.exec("create table if not exists schema_migrations (name text primary key)");
-    const done = new Set(
-      (await db.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name),
-    );
-    const files = (await readdir("migrations").catch(() => [])).filter((file) => file.endsWith(".sql")).sort();
-    for (const file of files.filter((item) => !done.has(item))) {
-      const migration = await readFile(`migrations/${file}`, "utf8");
-      await db.transaction(async (tx) => {
-        await tx.exec(migration);
-        await tx.query("insert into schema_migrations (name) values ($1)", [file]);
-      });
-    }
+    await applyMigrations(db);
     return db;
   } catch (error) {
     await db.close().catch(() => undefined);
