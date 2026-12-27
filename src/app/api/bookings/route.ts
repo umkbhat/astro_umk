@@ -151,22 +151,23 @@ export async function POST(request: Request) {
 
   if (body.action === "request") {
     const epuja = epujaById(clean(body.eventId, 40));
+    const visit = clean(body.eventId, 40) === "visit-enquiry";
     const muhurta = MUHURTA_EVENTS.find((item) => item.id === body.eventId);
-    const event = epuja ?? muhurta;
-    if (!epuja) {
+    const event = epuja ?? (visit ? { id: "visit-enquiry", title: "Priest visit" } : muhurta);
+    if (!epuja && !visit) {
       const plan = await readPlan(email);
       if (!plan.paid) return reply({ error: "Booking requests are included with the ₹99 month." }, 402);
     }
     const eventDate = clean(body.eventDate, 10);
-    const placeName = clean(body.placeName, epuja ? 300 : 80);
+    const placeName = visit ? "Bengaluru" : clean(body.placeName, epuja ? 300 : 80);
     const visitAddress = epuja ? placeName : clean(body.visitAddress, 300);
     const kundliName = clean(body.kundliName, 80);
     const phone = clean(body.phone, 20);
     const note = clean(body.note, 400);
-    const eventName = epuja ? clean(body.eventName, 120) : event?.title ?? "";
+    const eventName = epuja || visit ? clean(body.eventName, 120) : event?.title ?? "";
     const language = epuja ? clean(body.language, 40) : "";
-    const details = epuja ? clean(body.details, 800) : "";
-    const windowLabel = epuja ? "E-Puja" : clean(body.windowLabel, 80);
+    const details = epuja || visit ? clean(body.details, 800) : "";
+    const windowLabel = epuja ? "E-Puja" : visit ? "Priest visit" : clean(body.windowLabel, 80);
     const expectedTime = clean(body.expectedTime, 5);
     if (!event || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || !placeName || !kundliName || !validPhone(phone)) {
       return reply({ error: "Enter the event, date, place, and a phone number." }, 400);
@@ -182,6 +183,9 @@ export async function POST(request: Request) {
     }
     if (epuja && (!eventName || !language || !details)) {
       return reply({ error: "Enter the language, event name, and exact details." }, 400);
+    }
+    if (visit && (!eventName || !details)) {
+      return reply({ error: "Enter the pooja name and the exact details." }, 400);
     }
     const account = await sql<{ name: string }>("select name from accounts where email = $1", [email]);
     if (!account[0]) return reply({ error: "Sign up to request a booking." }, 401);

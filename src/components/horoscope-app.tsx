@@ -19,6 +19,7 @@ import {
 import { BirthForm } from "@/components/birth-form";
 import { InsightPanels } from "@/components/insight-panels";
 import { EpujaPanel } from "@/components/epuja-panel";
+import { VisitPanel } from "@/components/visit-panel";
 import { MuhurtaPanel } from "@/components/muhurta-panel";
 import { OwnerBookings } from "@/components/booking-panel";
 import { FeedbackPanel } from "@/components/feedback-panel";
@@ -54,7 +55,7 @@ const CHAT_LANG_KEY = "naksha.chatLang";
 const CHAT_EXTRA_KEY = "naksha.chatExtra";
 const ACCOUNT_KEY = "naksha.account";
 
-type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "epuja" | "match";
+type Tab = "flow" | "chart" | "life" | "chat" | "dasha" | "remedies" | "muhurta" | "epuja" | "visit" | "match";
 
 function loadProfile(): BirthInput | null {
   try {
@@ -471,6 +472,7 @@ export function HoroscopeApp() {
                 ["chart", tx("chart"), ScrollText],
                 ["muhurta", tx("muhurta"), CalendarDays],
                 ["epuja", tx("epuja"), Flame],
+                ["visit", tx("visit"), Users],
                 ["chat", tx("ask"), MessageCircle],
                 ["dasha", tx("periods"), Clock3],
                 ["remedies", tx("remedies"), Sparkles],
@@ -494,7 +496,7 @@ export function HoroscopeApp() {
         </nav>
       ) : null}
 
-      <main className="flex-1 px-4 py-4 pb-36 md:pb-8">
+      <main className="flex-1 px-4 py-4 pb-56 md:pb-8">
         {!account ? (
           <section className="naksha-card rounded-3xl p-4">
             <h2 className="font-heading text-2xl">{tx("signUp")}</h2>
@@ -813,6 +815,10 @@ function ChartBody({
     return <EpujaPanel />;
   }
 
+  if (tab === "visit") {
+    return <VisitPanel />;
+  }
+
   if (tab === "flow") {
     return (
       <ChartFlow
@@ -979,6 +985,14 @@ function ChartBody({
           >
             <span className="block text-[#d4b483]">{tx("epuja")}</span>
             {tx("epujaHome")}
+          </button>
+          <button
+            type="button"
+            className="naksha-card col-span-2 rounded-2xl px-3 py-3 text-left text-sm"
+            onClick={() => setTab("visit")}
+          >
+            <span className="block text-[#d4b483]">{tx("visit")}</span>
+            {tx("visitHome")}
           </button>
           <button
             type="button"

@@ -124,18 +124,27 @@ export type BookingMail = {
 };
 
 export function bookingSubject(details: BookingMail): string {
-  const kind = details.windowLabel === "E-Puja" ? "e-puja request" : "booking request";
+  const kind =
+    details.windowLabel === "E-Puja"
+      ? "e-puja request"
+      : details.windowLabel === "Priest visit"
+        ? "priest visit enquiry"
+        : "booking request";
   return `Grahalipi ${kind}: ${details.eventTitle} on ${details.eventDate} · ${details.accountName}`.slice(0, 180);
 }
 
 export async function sendBookingRequest(to: string, details: BookingMail): Promise<void> {
   const lines = [
-    details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request.",
+    details.windowLabel === "E-Puja"
+      ? "A family asked for an e-puja."
+      : details.windowLabel === "Priest visit"
+        ? "A family asked for an in-person priest visit and a quotation."
+        : "A family sent a booking request.",
     "",
     `Name: ${details.accountName}`,
     `Email: ${details.accountEmail}`,
     `Phone: ${details.phone}`,
-    `${details.windowLabel === "E-Puja" ? "For" : "Kundli"}: ${details.kundliName}`,
+    `${details.windowLabel === "E-Puja" || details.windowLabel === "Priest visit" ? "For" : "Kundli"}: ${details.kundliName}`,
     `Event: ${details.eventTitle}`,
     `Language: ${details.language || "Not set"}`,
     `Details: ${details.details || "None"}`,
@@ -153,7 +162,13 @@ export async function sendBookingRequest(to: string, details: BookingMail): Prom
     to: [to],
     subject: bookingSubject(details),
     text: lines.join("\n"),
-    html: `<p>${details.windowLabel === "E-Puja" ? "A family asked for an e-puja." : "A family sent a booking request."}</p><ul>${lines
+    html: `<p>${
+      details.windowLabel === "E-Puja"
+        ? "A family asked for an e-puja."
+        : details.windowLabel === "Priest visit"
+          ? "A family asked for an in-person priest visit and a quotation."
+          : "A family sent a booking request."
+    }</p><ul>${lines
       .slice(2, 16)
       .map((line) => `<li>${escapeHtml(line)}</li>`)
       .join("")}</ul><p><a href="${APP_URL}">Open Grahalipi</a></p>`,
