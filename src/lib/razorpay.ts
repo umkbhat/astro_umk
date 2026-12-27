@@ -79,6 +79,8 @@ type RazorpayPayment = {
   status?: string;
   amount_refunded?: number;
   created_at?: number;
+  email?: string | null;
+  notes?: { email?: string } | [];
   acquirer_data?: { rrn?: string };
 };
 
@@ -170,4 +172,27 @@ export async function findPaymentByReference(reference: string): Promise<Payment
     if (items.length < 100) break;
   }
   return { ok: false, reason: "missing" };
+}
+
+export async function paymentTiedToAccount(paymentId: string, email: string, qrIds: string[]): Promise<boolean> {
+  const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: authHeader() },
+  });
+  if (response.ok) {
+    const payment = (await response.json()) as RazorpayPayment;
+    const noteEmail = payment.notes && !Array.isArray(payment.notes) ? payment.notes.email : "";
+    if ((payment.email ?? "").trim().toLowerCase() === email || (noteEmail ?? "").trim().toLowerCase() === email) {
+      return true;
+    }
+  }
+  for (const qrId of qrIds) {
+    const payments = await fetch(
+      `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(qrId)}/payments?count=10`,
+      { headers: { Authorization: authHeader() } },
+    );
+    if (!payments.ok) continue;
+    const payload = (await payments.json()) as { items?: RazorpayPayment[] };
+    if ((payload.items ?? []).some((item) => item.id === paymentId)) return true;
+  }
+  return false;
 }

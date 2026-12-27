@@ -5,6 +5,7 @@ import {
   createWeekQr,
   findPaymentByReference,
   findQrPayment,
+  paymentTiedToAccount,
   paymentMatchesOrder,
   razorpayConfigured,
   validPaymentSignature,
@@ -121,6 +122,10 @@ export async function POST(request: Request) {
       if (check.reason === "amount") return reply({ error: "This payment was not ₹99. The week was not started." }, 400);
       if (check.reason === "unpaid") return reply({ error: "Razorpay has not captured this payment yet." }, 400);
       return reply({ error: "No ₹99 payment matched that reference." }, 400);
+    }
+    const qrRows = await sql<{ qr_id: string }>("select qr_id from chat_qr_codes where email = $1", [email]);
+    if (!(await paymentTiedToAccount(check.paymentId, email, qrRows.map((row) => row.qr_id)))) {
+      return reply({ error: "This payment is not linked to this account. Pay with the QR shown here, or use the pay button." }, 400);
     }
     try {
       return reply(await activateCapturedPayment(email, check.paymentId));

@@ -216,16 +216,26 @@ export function HoroscopeApp() {
       fetch("/api/account", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "check", email: account.email }),
+        body: JSON.stringify({ action: "session" }),
       })
-        .then(() =>
-          fetch("/api/plan", {
+        .then(async (response) => {
+          const payload = (await response.json()) as { email?: string; name?: string };
+          if (!response.ok || !payload.email || !payload.name) {
+            localStorage.removeItem(ACCOUNT_KEY);
+            setAccount(null);
+            return null;
+          }
+          if (payload.email !== account.email || payload.name !== account.name) {
+            saveAccount({ email: payload.email, name: payload.name });
+          }
+          return fetch("/api/plan", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({}),
-          }),
-        )
+          });
+        })
         .then(async (response) => {
+          if (!response) return;
           const payload = (await response.json()) as PlanStatus & { error?: string };
           if (response.ok && payload.email) setPlan(payload);
         })

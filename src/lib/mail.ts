@@ -53,6 +53,26 @@ export async function sendReadingEmail(options: {
   }
 }
 
+export async function sendLoginCode(to: string, code: string): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
+  if (!apiKey) throw new Error("Email is not connected.");
+  const from = process.env.RESEND_FROM?.trim() || "Grahalipi <beth.t@example.com>";
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject: "Grahalipi sign-in code",
+      text: `Your Grahalipi sign-in code is ${code}. It expires in 10 minutes.`,
+    }),
+  });
+  if (!response.ok) throw new Error("Could not send the code.");
+}
+
 export async function sendOwnerCode(to: string, code: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY?.trim() ?? "";
   if (!apiKey) throw new Error("Email is not connected.");
