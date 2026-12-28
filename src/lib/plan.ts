@@ -76,7 +76,7 @@ function toStatus(row: PlanRow): PlanStatus {
   const owner = ownerReady(row);
   const paid = owner || paidNow(row);
   const costInr = Number(row.cost_usd) * INR_PER_USD;
-  const underCap = row.tokens_used < TOKEN_LIMIT;
+  const underCap = row.tokens_used < TOKEN_LIMIT && costInr < COST_LIMIT_INR;
   const freeLeft = Math.max(0, FREE_QUESTIONS - row.free_used);
   const canAsk = owner ? true : paid ? underCap : freeLeft > 0;
   const tokensUsed = paid || owner ? row.tokens_used : 0;
@@ -113,11 +113,17 @@ async function withUsage(row: PlanRow): Promise<PlanStatus> {
   const asksUsed = asks[0]?.asks ?? 0;
   const average = asksUsed > 0 && row.tokens_used > 0 ? Math.max(1, Math.round(row.tokens_used / asksUsed)) : DEFAULT_TOKENS_PER_ASK;
   const tokensLeft = status.owner ? Math.max(0, TOKEN_LIMIT - row.tokens_used) : status.tokensLeft;
+  const spendLeft = Math.max(0, COST_LIMIT_INR - status.costInr);
+  const averageCost = asksUsed > 0 && status.costInr > 0 ? status.costInr / asksUsed : (DEFAULT_TOKENS_PER_ASK / 2) * (INPUT_USD + OUTPUT_USD) * INR_PER_USD;
+  const byTokens = Math.floor(tokensLeft / average);
+  const bySpend = averageCost > 0 ? Math.floor(spendLeft / averageCost) : byTokens;
+  let questionsLeft = Math.max(0, Math.min(byTokens, bySpend));
+  if (status.canAsk && questionsLeft === 0 && (tokensLeft > 0 || spendLeft > 0)) questionsLeft = 1;
   return {
     ...status,
     asksUsed,
     tokensLeft: status.owner ? tokensLeft : status.tokensLeft,
-    questionsLeft: Math.floor(tokensLeft / average),
+    questionsLeft,
   };
 }
 
@@ -159,7 +165,7 @@ export async function reserveAsk(email: string, kind: "ask" | "translate"): Prom
          or (
            $2 = 'ask'
            and (
-             (plan_expires_at > now() and tokens_used < $3)
+             (plan_expires_at > now() and tokens_used < $3 and cost_usd < $6)
              or ((plan_expires_at is null or plan_expires_at <= now()) and free_used < $4)
            )
          )
@@ -167,10 +173,11 @@ export async function reserveAsk(email: string, kind: "ask" | "translate"): Prom
            $2 = 'translate'
            and plan_expires_at > now()
            and tokens_used < $3
+           and cost_usd < $6
          )
        )
      returning email, free_used, plan_started_at, plan_expires_at, tokens_used, cost_usd, reserved, owner_verified_at`,
-    [email, kind, TOKEN_LIMIT, FREE_QUESTIONS, OWNER_EMAIL],
+    [email, kind, TOKEN_LIMIT, FREE_QUESTIONS, OWNER_EMAIL, COST_LIMIT_INR / INR_PER_USD],
   );
   return rows[0] ? withUsage(rows[0]) : null;
 }

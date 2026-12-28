@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 export type TokenUsage = {
   input: number;
   output: number;
@@ -11,7 +13,21 @@ export type ChatTurn = {
 };
 
 const MODEL = "grok-4.3";
-const MAX_OUTPUT_TOKENS = 900;
+const MAX_OUTPUT_TOKENS = 700;
+const TOKEN_GUIDE_FALLBACK =
+  "Use as few tokens as the question needs. A small question gets a short answer. Do not repeat the chart or add topics that were not asked.";
+
+let tokenGuide: string | null = null;
+
+async function grokTokenGuide(): Promise<string> {
+  if (tokenGuide) return tokenGuide;
+  try {
+    tokenGuide = (await readFile("prompts/grok-tokens.md", "utf8")).trim() || TOKEN_GUIDE_FALLBACK;
+  } catch {
+    tokenGuide = TOKEN_GUIDE_FALLBACK;
+  }
+  return tokenGuide;
+}
 
 type GrokResponse = {
   output_text?: string;
@@ -66,10 +82,11 @@ export async function askGrok(options: {
   const apiKey = process.env.XAI_API_KEY?.trim() ?? "";
   if (!apiKey) throw new Error("Grok is not configured.");
 
-  const history = options.history.slice(-6).map((turn) => ({
+  const history = options.history.slice(-4).map((turn) => ({
     role: turn.role === "guide" ? "assistant" : "user",
-    content: turn.text.slice(0, 700),
+    content: turn.text.slice(0, 500),
   }));
+  const guide = await grokTokenGuide();
 
   const response = await fetch("https://api.grok.com/v1/responses", {
     method: "POST",
@@ -99,8 +116,10 @@ export async function askGrok(options: {
             "Say what the chart shows for that one question, why, and a practical traditional remedy only when it fits.",
             "If birth time was unknown, say Lagna and houses are provisional.",
             `Write the whole answer in ${options.language}, even if the question is written in another language.`,
-            "Keep the answer focused, about 120 to 180 words.",
+            "Follow the token guide below. A small question gets a short answer.",
             "This is traditional Jyotish guidance, not medical, legal, or financial advice.",
+            "",
+            guide,
             "",
             options.chartBrief,
           ].join("\n"),
@@ -129,6 +148,7 @@ export async function translateChat(
 ): Promise<{ messages: string[]; usage: TokenUsage }> {
   const apiKey = process.env.XAI_API_KEY?.trim() ?? "";
   if (!apiKey) throw new Error("Grok is not configured.");
+  const guide = await grokTokenGuide();
 
   const response = await fetch("https://api.grok.com/v1/responses", {
     method: "POST",
@@ -139,7 +159,7 @@ export async function translateChat(
     body: JSON.stringify({
       model: MODEL,
       store: false,
-      max_output_tokens: 5000,
+      max_output_tokens: 2500,
       reasoning: { effort: "low" },
       temperature: 0.2,
       input: [
@@ -150,6 +170,7 @@ export async function translateChat(
             "Keep names, dates, degrees, rashi, nakshatra, and graha names accurate.",
             "Return only a JSON array of strings, in the same order, with the same number of items.",
             "Do not add commentary.",
+            guide,
           ].join(" "),
         },
         {

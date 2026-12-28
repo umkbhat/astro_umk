@@ -107,7 +107,7 @@ export async function POST(request: Request) {
     const reserved = await reserveAsk(email, "translate");
     if (!reserved) {
       const plan = await readPlan(email);
-      return reply({ error: plan.reason === "limit" ? "This month's chat limit is used." : "Pay ₹99 for a month of chat.", plan }, 402);
+      return reply({ error: plan.reason === "limit" ? "This month's chat limit is used. Subscribe again for another month." : "Pay ₹99 for a month of chat.", plan }, 402);
     }
     if (await takeLimit("chat:grok", 120, 60)) {
       await releaseAsk(email);
@@ -145,7 +145,7 @@ export async function POST(request: Request) {
     const current = await readPlan(email);
     if (!current.canAsk) {
       return reply({
-        error: current.reason === "limit" ? "This month's chat limit is used." : "Pay ₹99 for a month of chat.",
+        error: current.reason === "limit" ? "This month's chat limit is used. Subscribe again for another month." : "Pay ₹99 for a month of chat.",
         plan: current,
       }, 402);
     }
@@ -169,7 +169,7 @@ export async function POST(request: Request) {
   const reserved = await reserveAsk(email, "ask");
   if (!reserved) {
     const plan = await readPlan(email);
-    return reply({ error: plan.reason === "limit" ? "This month's chat limit is used." : "Pay ₹99 for a month of chat.", plan }, 402);
+    return reply({ error: plan.reason === "limit" ? "This month's chat limit is used. Subscribe again for another month." : "Pay ₹99 for a month of chat.", plan }, 402);
   }
 
   if (await takeLimit("chat:grok", 120, 60)) {

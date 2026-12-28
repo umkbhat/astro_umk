@@ -355,6 +355,7 @@ export function HoroscopeApp() {
 
   async function ask(question: string) {
     if (!chart || !profile || asking || translating) return;
+    if (plan && !plan.canAsk) return;
     const trimmed = question.trim();
     if (!trimmed) return;
     const pending: ChatMessage[] = [...messages, { id: crypto.randomUUID(), role: "user", text: trimmed }];
@@ -383,6 +384,11 @@ export function HoroscopeApp() {
         plan?: PlanStatus;
       };
       if (payload.plan) setPlan(payload.plan);
+      if (payload.plan?.reason === "limit") {
+        setMessages(messages);
+        localStorage.setItem(CHAT_KEY, JSON.stringify(messages));
+        return;
+      }
       const text = response.ok && payload.text ? payload.text : payload.error || tx("chatAskFailed");
       const next: ChatMessage[] = [
         ...pending,
@@ -849,16 +855,8 @@ function ChartBody({
         {plan?.paid && plan.expiresAt ? (
           <p className="text-sm text-[#d9cbb8]">{tx("planActive", { date: formatPeriodDate(new Date(plan.expiresAt), locale) })}</p>
         ) : null}
-        {plan?.paid && !plan.owner ? (
-          <p className="text-sm text-[#d9cbb8]">
-            {tx("planUsage", {
-              used: plan.tokensUsed,
-              limit: plan.tokenLimit,
-              left: plan.tokensLeft,
-              questions: plan.questionsLeft,
-            })}
-          </p>
-        ) : null}
+        {plan?.paid && !plan.owner ? <PlanSpend plan={plan} /> : null}
+        <PlanTerms />
         {receipt ? <p className="text-sm text-[#d9cbb8]">{receipt}</p> : null}
         {plan?.paid ? (
           <label className="flex items-start gap-2 text-sm text-[#d9cbb8]">
@@ -1036,16 +1034,7 @@ function ChartBody({
                           ? tx("planLimit")
                           : tx("planFreeUsed")}
               </p>
-              {plan.paid && !plan.owner ? (
-                <p className="text-xs text-[#cbbba8]">
-                  {tx("planUsage", {
-                    used: plan.tokensUsed,
-                    limit: plan.tokenLimit,
-                    left: plan.tokensLeft,
-                    questions: plan.questionsLeft,
-                  })}
-                </p>
-              ) : null}
+              {plan.paid && !plan.owner ? <PlanSpend plan={plan} /> : null}
               {plan.ownerPending ? (
                 <div className="space-y-2">
                   <Button
@@ -1190,7 +1179,7 @@ function ChartBody({
               key={suggestion}
               type="button"
               className="shrink-0 rounded-full border border-[#d4b483]/35 bg-[#1a1424] px-3 py-2 text-sm"
-              disabled={asking}
+              disabled={asking || Boolean(plan && !plan.canAsk)}
               onClick={() => ask(suggestion)}
             >
               {suggestion}
@@ -1219,7 +1208,7 @@ function ChartBody({
           />
           <Button
             type="submit"
-            disabled={asking}
+            disabled={asking || Boolean(plan && !plan.canAsk)}
             className="h-12 bg-[#d4b483] px-4 text-[#1a1424] hover:bg-[#e4c89a]"
           >
             {tx("ask")}
@@ -1581,6 +1570,49 @@ function Stat({ label, value, detail }: { label: string; value: string; detail: 
       <p className="font-heading text-lg leading-tight">{value}</p>
       <p className="text-[11px] text-[#d9cbb8]">{detail}</p>
     </div>
+  );
+}
+
+function PlanSpend({ plan }: { plan: PlanStatus }) {
+  const { tx } = useLocale();
+  const spendPercent = plan.costLimitInr > 0 ? Math.min(100, Math.round((plan.costInr / plan.costLimitInr) * 100)) : 0;
+  const tokenPercent = plan.tokenLimit > 0 ? Math.min(100, Math.round((plan.tokensUsed / plan.tokenLimit) * 100)) : 0;
+  const percent = Math.max(spendPercent, tokenPercent);
+  return (
+    <div className="space-y-1 text-sm text-[#d9cbb8]">
+      <p>
+        {tx("planSpend", { cost: plan.costInr, limit: plan.costLimitInr })}
+      </p>
+      {plan.reason === "limit" ? null : (
+        <p>
+          {tx(plan.questionsLeft === 1 ? "planUsageOne" : "planUsage", {
+            used: plan.tokensUsed,
+            limit: plan.tokenLimit,
+            left: plan.tokensLeft,
+            questions: plan.questionsLeft,
+          })}
+        </p>
+      )}
+      {percent >= 100 || plan.reason === "limit" ? <p>{tx("planSpendDone")}</p> : null}
+      {percent >= 80 && percent < 100 && plan.reason !== "limit" ? (
+        <p>
+          {tx(plan.questionsLeft === 1 ? "planSpendWarnOne" : "planSpendWarn", {
+            percent,
+            questions: plan.questionsLeft,
+          })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function PlanTerms() {
+  const { tx } = useLocale();
+  return (
+    <section className="naksha-card rounded-2xl p-4">
+      <h2 className="font-heading text-xl">{tx("planTermsTitle")}</h2>
+      <p className="mt-2 text-sm leading-6 text-[#d9cbb8]">{tx("planTerms")}</p>
+    </section>
   );
 }
 

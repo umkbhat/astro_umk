@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["@electric-sql/pglite"],
+  outputFileTracingIncludes: {
+    "/api/chat": ["./prompts/grok-tokens.md"],
+  },
   turbopack: {
     rules: {
       "*.css": {
